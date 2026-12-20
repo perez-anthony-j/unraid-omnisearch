@@ -1,1 +1,0 @@
-- INTERNAL: Add screenshots to the Community Applications entry.

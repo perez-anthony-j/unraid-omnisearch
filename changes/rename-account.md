@@ -1,1 +1,0 @@
-- The plugin's update address uses the new GitHub account name. No change to the plugin.

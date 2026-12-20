@@ -2,18 +2,21 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "omnisearch">
 <!ENTITY author    "perez-anthony-j">
-<!ENTITY version   "2026.12.15">
-<!ENTITY sha256    "b55ccd525fef2c03d0f62d6151e9e07219b434892d6e94762424b98e91ac4493">
+<!ENTITY version   "2026.12.20">
+<!ENTITY sha256    "b9ab2e893f79df65320866c4443e24f1ef9696debd4284bd59c79a42694b5a7e">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/perez-anthony-j/unraid-omnisearch/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
 <!ENTITY pkgURL    "https://github.com/perez-anthony-j/unraid-omnisearch/releases/download/&version;/&name;-&version;.txz">
 <!ENTITY pkg       "/boot/config/plugins/&name;/&name;-&version;.txz">
 ]>
-<PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/perez-anthony-j/unraid-omnisearch/issues" icon="search" min="7.0.0">
+<PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/201667-plugin-omnisearch-a-keyboard-search-for-containers-vms-shares-disks-and-webgui-pages/" icon="search" min="7.0.0">
 
 <CHANGES>
 ###&version;
-- Internal: moved the Community Applications listing file to `plugins/`. No change to the plugin.
+- INTERNAL: Add screenshots to the Community Applications entry.
+- Fixed: the rows in Display order on the settings page were not aligned.
+- The plugin's update address uses the new GitHub account name. No change to the plugin.
+- The support link on the Plugins page opens the support thread on the Unraid forums.
 </CHANGES>
 
 <FILE Run="/bin/bash">

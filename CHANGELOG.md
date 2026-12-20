@@ -3,6 +3,13 @@
 Versions are release dates (`YYYY.MM.DD`, with a letter for a second release on one day): Unraid compares
 plugin versions as text. Each release's section becomes its change notes in Unraid's plugin manager.
 
+## 2026.12.20
+
+- INTERNAL: Add screenshots to the Community Applications entry.
+- Fixed: the rows in Display order on the settings page were not aligned.
+- The plugin's update address uses the new GitHub account name. No change to the plugin.
+- The support link on the Plugins page opens the support thread on the Unraid forums.
+
 ## 2026.12.15
 
 - Internal: moved the Community Applications listing file to `plugins/`. No change to the plugin.
