@@ -22,6 +22,7 @@ To remove Omnisearch, click **Remove** on the **Plugins** tab. This also deletes
 
 ## Support
 
+Ask a question in the [support thread on the Unraid forums](https://forums.unraid.net/topic/201667-plugin-omnisearch-a-keyboard-search-for-containers-vms-shares-disks-and-webgui-pages/).
 Report a bug or ask for a feature in [GitHub issues](https://github.com/perez-anthony-j/unraid-omnisearch/issues).
 Bug reports are accepted for Unraid 7.3.4 and later only. Write your Unraid version and the steps that cause the problem.
 

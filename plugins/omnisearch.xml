@@ -7,7 +7,7 @@
   <Category>Tools:Utilities</Category>
   <Icon>https://raw.githubusercontent.com/perez-anthony-j/unraid-omnisearch/main/images/omnisearch.png</Icon>
   <Project>https://github.com/perez-anthony-j/unraid-omnisearch</Project>
-  <Support>https://github.com/perez-anthony-j/unraid-omnisearch/issues</Support>
+  <Support>https://forums.unraid.net/topic/201667-plugin-omnisearch-a-keyboard-search-for-containers-vms-shares-disks-and-webgui-pages/</Support>
   <ReadMe>https://raw.githubusercontent.com/perez-anthony-j/unraid-omnisearch/main/README.md</ReadMe>
   <License>MIT</License>
   <MinVer>7.0.0</MinVer>

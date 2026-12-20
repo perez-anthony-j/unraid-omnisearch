@@ -1,0 +1,1 @@
+- Fixed: the rows in Display order on the settings page were not aligned.
