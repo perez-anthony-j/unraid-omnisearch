@@ -1,0 +1,1 @@
+- The support link on the Plugins page opens the support thread on the Unraid forums.
