@@ -13,7 +13,7 @@ or a settings page. You can also start or stop a container or a VM from the sear
 - **Manual:** on the **Plugins** tab, open **Install Plugin**, paste this URL, then click **Install**:
 
   ```
-  https://raw.githubusercontent.com/AntPerez69367/unraid-omnisearch/main/omnisearch.plg
+  https://raw.githubusercontent.com/perez-anthony-j/unraid-omnisearch/main/omnisearch.plg
   ```
 
 Omnisearch installs on Unraid 7.0 or later. It is tested on Unraid 7.3.4. Updates show on the **Plugins** tab.
@@ -22,7 +22,7 @@ To remove Omnisearch, click **Remove** on the **Plugins** tab. This also deletes
 
 ## Support
 
-Report a bug or ask for a feature in [GitHub issues](https://github.com/AntPerez69367/unraid-omnisearch/issues).
+Report a bug or ask for a feature in [GitHub issues](https://github.com/perez-anthony-j/unraid-omnisearch/issues).
 Bug reports are accepted for Unraid 7.3.4 and later only. Write your Unraid version and the steps that cause the problem.
 
 ## Using it
@@ -113,12 +113,16 @@ src/                     the plugin; installed to /usr/local/emhttp/plugins/omni
   README.md              the description on Unraid's Plugins page
 translations/            en_US.json (all English text) and <locale>.json translations
 tools/build-translations.mjs  generates strings.json and Unraid language files at build time
+tools/collect-changes.sh  moves the notes in changes/ into a new section of CHANGELOG.md (used by the release)
+changes/                 one .md file per pull request: its change notes for the next release
+justfile                 the commands below as `just` recipes; `just` lists them
 tests/                   npm test (overlay, translations, favorites, sources); npm run test:unraid on the server
 omnisearch.plg.in        plugin installer template (build.sh fills in version, SHA-256 and change notes)
 build.sh                 makes archive/omnisearch-<version>.txz and archive/omnisearch.plg
 CHANGELOG.md             change notes; build.sh needs a section for the version
 .github/workflows/test.yml     runs npm test and a trial build on every push and pull request
-.github/workflows/release.yml  builds and publishes a release when a version tag is pushed
+.github/workflows/change-file.yml  fails a pull request that adds no file to changes/
+.github/workflows/release.yml  run by hand: writes the CHANGELOG.md section, builds, tags and publishes a release
 dev-sync.sh              copies src/ into the live webGui for quick testing (lost at reboot)
 install-local.sh         builds and installs the plugin properly from the local package
 ```
@@ -244,31 +248,33 @@ Omnisearch is ready for translation; it ships in English only.
 
 ## Releasing
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`). On `main`:
+Every pull request adds a change file: `just change` creates `changes/<branch name>.md` with a line of boilerplate
+(`just change <name>` uses another name). Replace the boilerplate with the notes as they must show in Unraid, as one or
+more `- ` list items. A pull request fails the `Change file` check if it has no change file, or if one of its change files is empty or still
+has the boilerplate.
 
-1. Add a `## <version>` section to `CHANGELOG.md`. It becomes the change notes in Unraid and on the Release.
-2. Tag and push:
+To release, run `just release` (or run the `Release` workflow on `main` from the Actions tab). The workflow
+(`.github/workflows/release.yml`):
 
-```bash
-git tag 2026.12.11
-git push origin 2026.12.11
-```
+1. Runs the tests.
+2. Chooses the version: the date in New York, `YYYY.MM.DD`, with a letter for a second release on one day (`2026.12.11a`).
+3. Moves the notes from `changes/` into a new `## <version>` section of `CHANGELOG.md`, in file name order.
+4. Runs `build.sh`, commits `CHANGELOG.md` and `omnisearch.plg` as `Release <version>`, and tags that commit.
+5. Publishes a GitHub Release with the package (`omnisearch-<version>.txz`) and `omnisearch.plg`, then pushes the commit to `main`.
 
-The workflow runs the tests, runs `build.sh`, publishes a GitHub
-Release with the package (`omnisearch-<version>.txz`) and `omnisearch.plg`, then commits `omnisearch.plg` to `main`.
-Unraid installs and updates from `https://raw.githubusercontent.com/AntPerez69367/unraid-omnisearch/main/omnisearch.plg`;
+Unraid installs and updates from `https://raw.githubusercontent.com/perez-anthony-j/unraid-omnisearch/main/omnisearch.plg`;
 the `.plg` downloads the package from the Release and checks its SHA-256.
 
-- Versions are dates, `YYYY.MM.DD`, with a letter for a second release on one day (`2026.12.11a`).
-- The tag must be on `main`. A tag pushed by mistake: delete the tag and the Release before the next try.
-- `build.sh` stops if `CHANGELOG.md` has no section for the version.
-- `./build.sh [version]` builds locally into `archive/` (Node required); `./install-local.sh` builds and installs it on this server.
+- The workflow stops if `changes/` is empty.
+- The push to `main` uses the repository secret `RELEASE_TOKEN`: a fine-grained personal access token for this repository with Contents: Read and write.
+- If `main` changes while the workflow runs, the last push fails: delete the tag and the Release, then run it again.
+- `just build` builds the latest version in `CHANGELOG.md` locally into `archive/` (Node required); `just install` builds and installs it on this server.
 - The repository uses SHA-256 object names, so the workflow checks out with `git` instead of `actions/checkout`.
 
 ## Community Applications
 
 - `ca_profile.xml` (repository root, required by CA): the profile shown for this repository.
-- `templates/omnisearch.xml`: the plugin's CA listing. It points to `omnisearch.plg` on `main`, so releases need no change here.
+- `plugins/omnisearch.xml`: the plugin's CA listing. It points to `omnisearch.plg` on `main`, so releases need no change here.
 - `images/omnisearch.png`: the icon (256 × 256).
 
 Before submitting at https://ca.unraid.net/submit/new, run its Validate and Scan steps on this repository.
