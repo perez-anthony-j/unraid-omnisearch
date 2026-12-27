@@ -281,6 +281,7 @@
     $row.find('.omni-ask-text').one('animationend', finish);
     setTimeout(finish, ASK_LEAVE_MAX_MS);
   }
+  const COMPOSE_HASH = '#omni-compose&', COMPOSE_KEY = 'omnisearch.compose';
   function perform(it, a) {
     addRecent(it);
     if (a.docker) dockerEvent(it, a);
@@ -293,6 +294,7 @@
       if (!url) return console.warn('omnisearch: link refused', a.url || it.url);
       if (it.type === 'setting') rememberJump(url);
       close();
+      if (url.includes(COMPOSE_HASH)) try { sessionStorage.setItem(COMPOSE_KEY, url.slice(url.indexOf('#'))); } catch (e) {}
       if (a.newTab) window.open(url, '_blank', 'noopener'); else location.assign(url);
     }
   }
@@ -543,8 +545,6 @@
   }
   if (cfg.touchButton) $(addTouchButton);
 
-  // A setting's link ends in #omnisearch=<name>, or <name>|<English name>: a page can lack the translation.
-  // A * after a name says that the page shows more text after it.
   const JUMP_WAIT_MS = 2000, JUMP_ANIMATION_MS = 1000, JUMP_RETRY_MS = 200, NOTICE_MS = 12000;
   const JUMP_KEY = 'omnisearch.jump';
   const plainLabel = text => text.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '');
@@ -558,6 +558,8 @@
       return own;
     } catch (e) { return false; }
   }
+  // The names in a link, divided by |, are those that the page can show: translated, English, or with characters that are not valid.
+  // A * after a name says that the page shows more text after it.
   function parseNames(link) {
     try {
       return link.split('|').map(part => ({ title: decodeURIComponent(part.replace(/\*$/, '')), cut: part.endsWith('*') }))
@@ -599,7 +601,7 @@
   function markSetting(el) {
     el.scrollIntoView({ block: 'center' });
     const $mark = $(el).add($(el).next('dd')).removeClass('omnisearch-jump');
-    void el.offsetWidth; // Starts the animation again if the setting has the mark already.
+    void el.offsetWidth; // Without a layout between them, the browser ignores the remove and the add.
     $mark.addClass('omnisearch-jump').one('animationend', function () { $(this).removeClass('omnisearch-jump'); });
   }
   function showNotice(text) {
@@ -656,6 +658,36 @@
   }
   $(jumpToSetting);
   window.addEventListener('hashchange', jumpToSetting);
+
+  // Compose Manager has no link to its editor, so the Edit YAML and Edit ENV links carry the stack in the hash.
+  function openComposeEditor() {
+    if (!location.hash.startsWith(COMPOSE_HASH)) return;
+    // Any site can link to this hash, so open only the link that the user picked in the search box. The page cannot
+    // confirm the stack instead: Compose Manager Plus loads its rows after the page.
+    try {
+      if (sessionStorage.getItem(COMPOSE_KEY) !== location.hash) return;
+      sessionStorage.removeItem(COMPOSE_KEY);
+    } catch (e) { return; }
+    const p = new URLSearchParams(location.hash.slice(1)), folder = p.get('folder'), name = p.get('name') || folder;
+    if (!folder) return;
+    const file = p.get('file') === 'env' ? 'env' : 'compose';
+    // Without this, picking the same action again on this page does not change the hash.
+    history.replaceState(history.state, '', location.pathname + location.search);
+    try {
+      // Compose Manager Plus, then the original Compose Manager.
+      if (typeof window.openEditorModalByProject === 'function') return window.openEditorModalByProject(folder, name, file);
+      const stack = $('.ca_nameEdit').get().find(el => el.getAttribute('data-scriptname') === folder);
+      const edit = window[file === 'env' ? 'editEnv' : 'editComposeFile'];
+      if (stack && typeof edit === 'function') return edit(stack.id);
+      console.warn('omnisearch: no Compose Manager editor for', folder);
+    } catch (e) { console.warn('omnisearch: the Compose Manager editor failed', e); }
+    open();
+    setStatus(t('composeEditFailed', name), 'error');
+  }
+  // Compose Manager prepares its editor in ready handlers. jQuery can run them after the load event, so queue behind them.
+  const openWhenReady = () => $(openComposeEditor);
+  if (document.readyState === 'complete') openWhenReady(); else window.addEventListener('load', openWhenReady, { once: true });
+  window.addEventListener('hashchange', openComposeEditor);
 
   window.omnisearch = { open, close, reload: () => loadIndex().then(() => rerender()), parseHotkey, hotkeyFromEvent, formatHotkey, isMac: IS_MAC };
 })();
