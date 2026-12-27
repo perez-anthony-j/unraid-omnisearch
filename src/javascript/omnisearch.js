@@ -131,13 +131,13 @@
     }
     return s;
   }
-  // Settings are many and their names are long: every word must be in the text, and one of them in the name.
   function settingScore(query, it) {
     const whole = Math.max(...[it.title, it.en || ''].map(name => name.toLowerCase().includes(query.toLowerCase()) ? score(query, name) : 0));
     if (whole) return whole;
     const words = query.toLowerCase().split(/\s+/);
-    const name = [it.title, it.en, it.keywords].join(' ').toLowerCase(), all = name + ' ' + (it.subtitle || '').toLowerCase();
-    return words.every(w => all.includes(w)) && words.some(w => name.includes(w)) ? 500 : 0;
+    const settingText = [it.title, it.en, it.keywords].join(' ').toLowerCase();
+    const textWithPage = settingText + ' ' + (it.subtitle || '').toLowerCase();
+    return words.every(w => textWithPage.includes(w)) && words.some(w => settingText.includes(w)) ? 500 : 0;
   }
   const itemScore = (query, it) => it.type === 'setting' ? settingScore(query, it)
     : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5);
@@ -291,6 +291,7 @@
     } else {
       const url = safeUrl(a.url || it.url);
       if (!url) return console.warn('omnisearch: link refused', a.url || it.url);
+      if (it.type === 'setting') rememberJump(url);
       close();
       if (a.newTab) window.open(url, '_blank', 'noopener'); else location.assign(url);
     }
@@ -356,13 +357,12 @@
     return LIST_ORDER.map(name => byList[name]).filter(Boolean);
   }
 
-  // Puts the settings of a page together: below the page's own row if it ranks higher, else below its name.
   function searchGroups(found) {
     const groups = [], byPage = {};
     found.forEach(it => {
-      const page = it.type === 'setting' ? 'page:' + it.id.split(':')[1] : it.id;
-      if (it.type === 'setting' && byPage[page]) { byPage[page].items.push(it); return; }
-      const group = { head: it.type === 'setting' ? heading(it.subtitle).addClass('omni-page-head') : null, items: [it], nested: true };
+      const isSetting = it.type === 'setting', page = isSetting ? it.page : it.id;
+      if (isSetting && byPage[page]) { byPage[page].items.push(it); return; }
+      const group = { head: isSetting ? heading(it.subtitle).addClass('omni-page-head') : null, items: [it] };
       groups.push(group);
       if (!byPage[page]) byPage[page] = group;
     });
@@ -438,7 +438,7 @@
     let n = 0;
     groups.forEach(g => {
       if (g.head && g.items.length) $list.append(g.head);
-      g.items.forEach(it => $list.append(row(it, n++, g.nested && it.type === 'setting')));
+      g.items.forEach(it => $list.append(row(it, n++, !empty && it.type === 'setting')));
     });
     const active = $list.find('.omni-action.omni-active')[0];
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -544,12 +544,30 @@
   if (cfg.touchButton) $(addTouchButton);
 
   // A setting's link ends in #omnisearch=<name>, or <name>|<English name>: a page can lack the translation.
-  const JUMP_WAIT_MS = 2000, JUMP_RETRY_MS = 200, JUMP_MARK_MS = 3000, NOTICE_MS = 12000;
-  const labelText = text => text.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '').toLowerCase();
+  // A * after a name says that the page shows more text after it.
+  const JUMP_WAIT_MS = 2000, JUMP_ANIMATION_MS = 1000, JUMP_RETRY_MS = 200, NOTICE_MS = 12000;
+  const JUMP_KEY = 'omnisearch.jump';
+  const plainLabel = text => text.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '');
+  const labelText = text => plainLabel(text).toLowerCase();
+  // Links from other sites must not show private keys: only a jump from the search box opens them.
+  function rememberJump(url) { try { sessionStorage.setItem(JUMP_KEY, url.slice(url.indexOf('#'))); } catch (e) {} }
+  function isOwnJump(hash) {
+    try {
+      const own = sessionStorage.getItem(JUMP_KEY) === hash;
+      sessionStorage.removeItem(JUMP_KEY);
+      return own;
+    } catch (e) { return false; }
+  }
+  function parseNames(link) {
+    try {
+      return link.split('|').map(part => ({ title: decodeURIComponent(part.replace(/\*$/, '')), cut: part.endsWith('*') }))
+        .map(name => ({ ...name, text: labelText(name.title) })).filter(name => name.text);
+    } catch (e) { return []; }
+  }
   function findLabels(names) {
     const labels = [...document.querySelectorAll('dt')].map(el => ({ el, text: labelText(el.textContent) }));
-    const exact = labels.filter(l => names.includes(l.text));
-    return (exact.length ? exact : labels.filter(l => names.some(name => l.text.startsWith(name)))).map(l => l.el);
+    const exact = labels.filter(l => names.some(name => l.text === name.text));
+    return (exact.length ? exact : labels.filter(l => names.some(name => name.cut && l.text.startsWith(name.text)))).map(l => l.el);
   }
   // Unraid 7.0 and 7.1 make tabs from radio buttons.
   function closedTab(el) {
@@ -559,19 +577,20 @@
     const radio = el.closest('.tab') && el.closest('.tab').querySelector('input[type="radio"]');
     return radio && !radio.checked ? radio : null;
   }
-  // The arrow or key icon that opens a collapsed section, as on the VPN Manager page. A click keeps the icon correct.
-  function sectionIcon(section) {
-    const area = section.closest('form') || document;
-    return [...document.querySelectorAll('i.fa-chevron-down[onclick], i.fa-key[onclick]:not(.key-off)')].find(icon =>
-      (section.id && icon.id === section.id) ||
-      (area.contains(icon) && [...section.classList].some(name => icon.getAttribute('onclick').includes(`'div.${name}'`))));
+  // The markup is that of Unraid's WG0.page. A click on the icon, not .show(), keeps the direction of its arrow correct.
+  const ARROWS = 'i.fa-chevron-down[onclick]', KEYS = 'i.fa-key[onclick]:not(.key-off)';
+  function sectionIcon(section, withKeys) {
+    const form = section.closest('form') || document;
+    const opensById = icon => section.id && icon.id === section.id;
+    const opensByClass = icon => form.contains(icon) &&
+      [...section.classList].some(name => icon.getAttribute('onclick').includes(`'div.${name}'`));
+    return [...document.querySelectorAll(withKeys ? `${ARROWS}, ${KEYS}` : ARROWS)].find(icon => opensById(icon) || opensByClass(icon));
   }
-  // The icons that make a setting visible, from the outside in; none if something else also hides it.
-  function closedSections(el) {
+  function closedSections(el, withKeys) {
     const icons = [];
     for (let e = el; e && e !== document.body; e = e.parentElement) {
       if (getComputedStyle(e).display !== 'none') continue;
-      const icon = sectionIcon(e);
+      const icon = sectionIcon(e, withKeys);
       if (!icon) return [];
       icons.unshift(icon);
     }
@@ -579,8 +598,9 @@
   }
   function markSetting(el) {
     el.scrollIntoView({ block: 'center' });
-    const $mark = $(el).add($(el).next('dd')).addClass('omnisearch-jump');
-    setTimeout(() => $mark.removeClass('omnisearch-jump'), JUMP_MARK_MS);
+    const $mark = $(el).add($(el).next('dd')).removeClass('omnisearch-jump');
+    void el.offsetWidth; // Starts the animation again if the setting has the mark already.
+    $mark.addClass('omnisearch-jump').one('animationend', function () { $(this).removeClass('omnisearch-jump'); });
   }
   function showNotice(text) {
     $('.omnisearch-notice').remove();
@@ -594,38 +614,45 @@
       (el.compareDocumentPosition(labels[0]) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
     if (!above) return showNotice(t('jumpHidden', name));
     markSetting(above);
-    showNotice(t('jumpHiddenBelow', name, above.textContent.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '')));
+    showNotice(t('jumpHiddenBelow', name, plainLabel(above.textContent)));
+  }
+  let lastJump = 0;
+  function lookForSetting(names, withKeys) {
+    const jump = ++lastJump, until = Date.now() + JUMP_WAIT_MS;
+    let tabOpened = false, sectionsOpened = false, pageReady = false;
+    const visible = labels => labels.find(el => $(el).is(':visible'));
+    function openTab(labels) {
+      const tab = !tabOpened && labels.map(closedTab).find(Boolean);
+      if (tab) { tabOpened = true; tab.click(); }
+    }
+    function openSections(labels) {
+      const icons = !sectionsOpened && labels.map(el => closedSections(el, withKeys)).find(list => list.length);
+      if (icons) { sectionsOpened = true; icons.forEach(icon => icon.click()); }
+    }
+    // The page's own scripts can show the setting some time after the page loads.
+    (function look() {
+      if (jump !== lastJump) return;
+      const labels = findLabels(names);
+      if (!visible(labels)) openTab(labels);
+      // Not on the first look: the page's own scripts set its sections after this one runs.
+      if (pageReady && !visible(labels)) openSections(labels);
+      pageReady = true;
+      const el = visible(labels), now = Date.now();
+      const moving = el && now < until + JUMP_ANIMATION_MS && $(el).parents().is(':animated');
+      if (el && !moving) markSetting(el);
+      else if (moving || now < until) setTimeout(look, JUMP_RETRY_MS);
+      else explainNoJump(names[0].title, labels);
+    })();
   }
   function jumpToSetting() {
     const link = /^#omnisearch=(.+)$/.exec(location.hash);
     if (!link) return;
+    const names = parseNames(link[1]), own = isOwnJump(location.hash);
     // Without the hash, a reload does not jump again and the same link operates a second time.
     history.replaceState(history.state, '', location.pathname + location.search);
-    let title, names;
-    try {
-      const parts = link[1].split('|').map(decodeURIComponent);
-      title = parts[0]; names = parts.map(labelText).filter(Boolean);
-    } catch (e) { return; }
     $('.omnisearch-notice').remove();
-    const until = Date.now() + JUMP_WAIT_MS;
-    let tabOpened = false, sectionsOpened = false, pageReady = false;
-    // The page's own scripts can show the setting some time after the page loads.
-    (function look() {
-      const labels = findLabels(names), visible = () => labels.find(el => $(el).is(':visible'));
-      const tab = !visible() && !tabOpened && labels.map(closedTab).find(Boolean);
-      if (tab) { tabOpened = true; tab.click(); }
-      // Not on the first look: the page's own scripts set its sections after this one runs.
-      if (pageReady && !sectionsOpened && !visible()) {
-        const icons = labels.map(closedSections).find(list => list.length) || [];
-        sectionsOpened = icons.length > 0;
-        icons.forEach(icon => icon.click());
-      }
-      pageReady = true;
-      const el = visible();
-      if (el && !$(el).parents().is(':animated')) markSetting(el);
-      else if (el || Date.now() < until) setTimeout(look, JUMP_RETRY_MS);
-      else explainNoJump(title, labels);
-    })();
+    if (names.length) lookForSetting(names, own);
+    else { lastJump++; showNotice(t('jumpMissing', link[1])); }
   }
   $(jumpToSetting);
   window.addEventListener('hashchange', jumpToSetting);

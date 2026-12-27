@@ -909,7 +909,7 @@ test('Unraid search: not replaced', async () => {
   eq([t.isOpen(), t.unraid], [false, 3], 'Unraid keeps its icon, shortcut and hover');
 });
 
-const setting = (title, extra = {}) => item('setting:Docker:' + title, title, Object.assign({ subtitle: 'Docker', url: '/Settings/Docker#omnisearch=' + encodeURIComponent(title) }, extra));
+const setting = (title, extra = {}) => item('setting:Docker:' + title, title, Object.assign({ page: 'page:Docker', subtitle: 'Docker', url: '/Settings/Docker#omnisearch=' + encodeURIComponent(title) }, extra));
 const search = (items, query) => { const t = boot({ cache: { items, favorites: [] } }); t.w.omnisearch.open(); t.type(query); return t.titles(); };
 
 test('settings: below the other results, with a limit', async () => {
@@ -921,10 +921,11 @@ test('settings: below the other results, with a limit', async () => {
   const loose = [...Array(9)].map((x, i) => item('page:p' + i, 'dxoxcxkxexr ' + i));
   eq(search([...many, ...loose], 'docker').filter(n => n.includes('option')).length, 5, 'never more than five while others fill the list');
   eq(search(many, 'docker').length, 8, 'no limit when there is room');
+  eq(search([setting('Docker PID Limit'), item('page:Mine', 'My Docker')], 'docker'), ['My Docker', 'Docker PID Limit'], 'below a page, even if the setting matches better');
 });
 
 test('settings: grouped by page', async () => {
-  const wg = (title, page = 'WG0', subtitle = 'VPN Manager › Tunnel wg0') => item(`setting:${page}:${title}`, title, { subtitle });
+  const wg = (title, page = 'WG0', subtitle = 'VPN Manager › Tunnel wg0') => item(`setting:${page}:${title}`, title, { subtitle, page: 'page:' + page });
   const items = [wg('Peer address'), wg('IP address', 'Eth0', 'Interface eth0'), wg('Local tunnel address'), item('page:Address', 'Address book')];
   const t = boot({ cache: { items, favorites: [] } });
   const lines = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-results > li')].map(li =>
@@ -957,7 +958,28 @@ const jumpBoot = body => {
   // jsdom has no layout: an element is visible if no parent has display: none.
   t.w.Element.prototype.getClientRects = function () { for (let e = this; e; e = e.parentElement) if (e.style.display === 'none') return []; return [{}]; };
   t.w.Element.prototype.scrollIntoView = function () { t.scrolled.push(this.textContent); };
-  t.jump = async hash => { t.w.location.hash = hash; await new Promise(r => t.w.setTimeout(r, 50)); };
+  // A clock that only wait() moves: the script's and jQuery's timers do not depend on the speed of the computer.
+  let now = 0, timers = [], lastId = 0;
+  const at = (fn, ms) => { timers.push({ fn, time: now + (ms || 0), id: ++lastId }); return lastId; };
+  t.w.Date.now = () => now;
+  t.w.setTimeout = at;
+  t.w.clearTimeout = id => { timers = timers.filter(x => x.id !== id); };
+  t.w.requestAnimationFrame = fn => at(() => fn(now), 16);
+  t.wait = ms => {
+    const end = now + ms;
+    for (;;) {
+      const next = timers.filter(x => x.time <= end).sort((a, b) => a.time - b.time || a.id - b.id)[0];
+      if (!next) break;
+      timers = timers.filter(x => x !== next); now = next.time; next.fn();
+    }
+    now = end;
+  };
+  t.timers = () => timers.length;
+  t.jump = async (hash, { own = false } = {}) => {
+    if (own) t.w.sessionStorage.setItem('omnisearch.jump', hash);
+    t.w.location.hash = hash;
+    t.wait(0); // jsdom sends hashchange from a timer of the window.
+  };
   t.marked = () => [...t.w.document.querySelectorAll('.omnisearch-jump')].map(e => e.textContent);
   return t;
 };
@@ -970,15 +992,20 @@ test('jump: scrolls to the setting and marks it', async () => {
   await t.jump('#other');
   eq([t.scrolled.length, t.w.location.hash], [1, '#other'], 'a different hash is left alone');
   await t.jump('#omnisearch=%E0%A4%A');
-  eq(t.scrolled.length, 1, 'a broken link does nothing');
+  eq([t.scrolled.length, t.q('.omnisearch-notice').textContent], [1, T('jumpMissing', '%E0%A4%A')], 'a broken link says so');
+  t.q('.omnisearch-jump').dispatchEvent(new t.w.Event('animationend'));
+  eq(t.marked(), ['b'], 'the mark goes when its animation ends');
 });
 
 test('jump: a name cut at PHP, and a page without the translation', async () => {
   const t = jumpBoot('<dl><dt>Network on interface br0:</dt><dd>a</dd><dt>Language:</dt><dd>b</dd></dl>');
-  await t.jump('#omnisearch=Network%20on%20interface');
+  await t.jump('#omnisearch=Network%20on%20interface*');
   eq(t.scrolled, ['Network on interface br0:'], 'found by its start');
   await t.jump('#omnisearch=Sprache|Language');
   eq(t.scrolled[1], 'Language:', 'found by the English name');
+  await t.jump('#omnisearch=Network');
+  t.wait(2400);
+  eq([t.scrolled.length, t.q('.omnisearch-notice').textContent], [2, T('jumpMissing', 'Network')], 'a full name does not match a longer one');
 });
 
 test('jump: skips a hidden copy, opens a closed tab', async () => {
@@ -999,14 +1026,18 @@ test('jump: opens a radio button tab, waits for a setting that shows late', asyn
   await t.jump('#omnisearch=Late');
   eq([t.q('input[type=radio]').checked, t.scrolled.length], [true, 0], 'the tab opens, the setting is not visible yet');
   t.q('.content').style.display = '';
-  await new Promise(r => t.w.setTimeout(r, 300));
+  t.wait(200);
   eq(t.scrolled, ['Late:'], 'found when it shows');
 });
 
 // The functions are those of Unraid's WG0.page, without the parts for the keys.
 const vpnBoot = ({ block = 'none', protocol = '' } = {}) => {
-  const t = jumpBoot(`<i id="block-wg0" class="fa fa-chevron-${block ? 'down' : 'up'}" onclick="blockToggle('wg0')"></i>
+  // The other tunnel has the same class names, and comes first.
+  const t = jumpBoot(`<form name="wg1"><i id="chevron-wg1-1" class="fa fa-chevron-down" onclick="openClose($(document.wg1),this,'div.zone1')"></i>
+    <i class="fa fa-key zone1" id="key-wg1" onclick="openClose($(document.wg1),null,'div.key1')"></i></form><i id="block-wg0" class="fa fa-chevron-${block ? 'down' : 'up'}" onclick="blockToggle('wg0')"></i>
     <div id="block-wg0" style="display:${block}"><form name="wg0">
+    <i class="fa fa-key zone0 key-off" onclick="openClose($(document.wg0),null,'div.key0')"></i>
+    <div class="keys wg0 key0" style="display:none"><dl><dt>Local private key:</dt></dl></div>
     <i id="chevron-wg0-0" class="fa fa-chevron-down" onclick="openClose($(document.wg0),this,'div.zone0')"></i>
     <div class="advanced wg0 zone0" style="display:none"><dl><dt>MTU size:</dt></dl></div>
     <i class="fa fa-key zone1" onclick="openClose($(document.wg0),null,'div.key1')"></i>
@@ -1024,10 +1055,9 @@ const vpnBoot = ({ block = 'none', protocol = '' } = {}) => {
   t.w.document.querySelectorAll('i[onclick]').forEach(icon => icon.addEventListener('click', () => {
     t.clicks.push(icon.id || 'key');
     const zone = (icon.getAttribute('onclick').match(/'(div\.[a-z0-9]+)'/) || [])[1];
-    if (zone) t.w.openClose(t.$('form'), icon.id ? icon : null, zone); else t.w.blockToggle('wg0');
+    if (zone) t.w.openClose(t.$(icon.closest('form')), icon.id ? icon : null, zone); else t.w.blockToggle('wg0');
   }));
   t.shown = sel => t.q(sel).style.display !== 'none';
-  t.wait = ms => new Promise(r => t.w.setTimeout(r, ms));
   return t;
 };
 
@@ -1035,47 +1065,79 @@ test('jump: opens collapsed sections with the icons of the page', async () => {
   const t = vpnBoot();
   await t.jump('#omnisearch=Peer%20tunnel%20address');
   eq(t.clicks, [], 'waits for the scripts of the page');
-  await t.wait(300);
+  t.wait(300);
   eq([t.clicks, t.scrolled], [['block-wg0', 'chevron-wg0-1'], []], 'opens the outer section, then the inner one; no scroll while they open');
-  await t.wait(1100);
+  t.wait(1100);
   eq([t.scrolled, t.marked()], [['Peer tunnel address:'], ['Peer tunnel address:']], 'scrolls when they are open');
-  eq([t.shown('.zone0'), t.shown('.key1'), t.q('#chevron-wg0-1').className], [false, false, 'fa fa-chevron-up'], 'other sections stay closed; the arrow is correct');
+  eq([t.shown('div.zone0'), t.shown('.key1'), t.q('#chevron-wg0-1').className], [false, false, 'fa fa-chevron-up'], 'other sections stay closed; the arrow is correct');
 });
 
 test('jump: opens the keys, leaves an open section alone', async () => {
+  const t = vpnBoot({ block: '' }), own = { own: true };
+  await t.jump('#omnisearch=Peer%20private%20key', own);
+  t.wait(1400);
+  eq([t.clicks, t.scrolled], [['key'], ['Peer private key:']], 'only the key icon of this tunnel');
+  await t.jump('#omnisearch=Peer%20private%20key', own);
+  t.wait(400);
+  eq([t.clicks.length, t.scrolled.length], [1, 2], 'a second jump does not close them');
+  await t.jump('#omnisearch=Local%20private%20key', own);
+  t.wait(2400);
+  eq([t.clicks.length, t.q('.omnisearch-notice').textContent], [1, T('jumpHidden', 'Local private key')], 'an icon that is off is not used');
+});
+
+test('jump: a link from another site does not show the keys', async () => {
   const t = vpnBoot({ block: '' });
   await t.jump('#omnisearch=Peer%20private%20key');
-  await t.wait(1400);
-  eq([t.clicks, t.scrolled], [['key'], ['Peer private key:']], 'only the key icon');
-  await t.jump('#omnisearch=Peer%20private%20key');
-  await t.wait(400);
-  eq([t.clicks.length, t.scrolled.length], [1, 2], 'a second jump does not close them');
+  t.wait(2400);
+  eq([t.clicks, t.shown('.key1')], [[], false], 'they stay closed');
+  const s = boot({ cache: { items: [setting('PID Limit', { url: '/Dashboard#omnisearch=PID%20Limit' })], favorites: [] } });
+  s.w.omnisearch.open(); s.type('pid'); s.key('Enter');
+  eq(s.w.sessionStorage.getItem('omnisearch.jump'), '#omnisearch=PID%20Limit', 'a jump from the search box is known');
 });
 
 test('jump: opens nothing if the setting stays hidden', async () => {
   const t = vpnBoot({ protocol: 'none' });
   await t.jump('#omnisearch=Peer%20tunnel%20address');
-  await t.wait(500);
+  t.wait(500);
   eq([t.clicks, t.scrolled], [[], []], 'the protocol hides it');
-  await t.wait(2000);
+  t.wait(2000);
   eq([t.q('.omnisearch-notice').textContent, t.clicks], [T('jumpHidden', 'Peer tunnel address'), []], 'a notice says so');
 });
 
 test('jump: says why it cannot show a setting', async () => {
   const t = jumpBoot(`<dl><dt>Show advanced filters:</dt><dd>No</dd></dl>
     <div style="display:none"><dl><dt>Use ATIME:</dt></dl><dl><dt>Sparseness:</dt></dl></div><dl><dt>Later:</dt></dl>`);
-  const wait = ms => new Promise(r => t.w.setTimeout(r, ms));
   await t.jump('#omnisearch=Sparseness');
   ok(!t.q('.omnisearch-notice'), 'not while it waits for the page');
-  await wait(2400);
+  t.wait(2400);
   eq(t.q('.omnisearch-notice').textContent, T('jumpHiddenBelow', 'Sparseness', 'Show advanced filters'), 'names the visible setting above it');
   eq(t.marked(), ['Show advanced filters:', 'No'], 'and marks that setting');
   await t.jump('#omnisearch=%3Cb%3EGone');
   ok(!t.q('.omnisearch-notice'), 'the next jump removes the notice');
-  await wait(2400);
+  t.wait(2400);
   eq([t.q('.omnisearch-notice').textContent, t.q('.omnisearch-notice b')], [T('jumpMissing', '<b>Gone'), null], 'a setting that is not on the page; the name is text, not HTML');
   t.q('.omnisearch-notice').click();
   ok(!t.q('.omnisearch-notice'), 'a click closes it');
+});
+
+test('jump: a new jump stops the one before it', async () => {
+  const t = jumpBoot('<dl><dt>Port:</dt></dl>');
+  await t.jump('#omnisearch=Gone');
+  t.wait(1000);
+  await t.jump('#omnisearch=Port');
+  t.wait(5000);
+  eq([t.scrolled, t.q('.omnisearch-notice'), t.timers()], [['Port:'], null, 0], 'no late notice');
+});
+
+test('jump: does not wait for an animation that never ends', async () => {
+  const t = jumpBoot('<div class="spin"><dl><dt>Port:</dt></dl></div>');
+  const again = () => t.$('.spin').animate({ opacity: 0.5 }, 400).animate({ opacity: 1 }, 400, again);
+  again();
+  await t.jump('#omnisearch=Port');
+  t.wait(2800);
+  eq(t.scrolled, [], 'waits first');
+  t.wait(400);
+  eq(t.scrolled, ['Port:'], 'then goes to the setting');
 });
 
 test('every string key the script uses exists in en_US.json', async () => {
@@ -1091,6 +1153,7 @@ test('every string key the script uses exists in en_US.json', async () => {
 });
 
 (async () => {
+  process.exitCode = 1; // Node stops with 0 if a test waits for something that never comes.
   for (const [name, fn] of tests) {
     console.log(`\n# ${name}`);
     try { await fn(); } catch (e) { fail++; console.log('FAIL threw: ' + e.stack); }

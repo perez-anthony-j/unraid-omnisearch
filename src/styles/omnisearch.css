@@ -242,7 +242,6 @@
 @keyframes omni-sweep-in { from { clip-path: inset(0 0 0 100%); transform: translateX(12px); } to { clip-path: inset(0); transform: none; } }
 @keyframes omni-slide-in { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-/* The setting that a search result opened. */
 .omnisearch-jump { animation: omnisearch-jump 3s ease-out; }
 .omnisearch-notice {
   position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 10001; box-sizing: border-box;

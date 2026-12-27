@@ -101,6 +101,9 @@ ok(is_file("$docroot/languages/de_DE/omnisearch.txt") && !is_file("$docroot/lang
 file_put_contents("$docroot/languages/de_DE/omnisearch.dot", 'current cache');
 omni_install_language($docroot, 'de_DE', $out);
 ok(is_file("$docroot/languages/de_DE/omnisearch.dot"), 'unchanged file: cache kept');
+foreach (['movertuning', 'helptext', 'translations', 'javascript1'] as $name) touch("$docroot/languages/de_DE/$name.txt");
+eq(omni_language_files($docroot, 'de_DE'), ['movertuning', 'omnisearch'], 'language files: by their own names, without those that have a different format');
+eq([omni_language_files($docroot, ''), omni_language_files($docroot, '../x')], [[], []], 'language files: none for English or a path');
 mkdir("$docroot/x"); mkdir("$out/x"); file_put_contents("$out/x/omnisearch.txt", "x=y\n");
 omni_install_language($docroot, '../x', $out);
 ok(!is_file("$docroot/x/omnisearch.txt"), 'a path in the locale is refused');
