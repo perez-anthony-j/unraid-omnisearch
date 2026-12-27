@@ -949,6 +949,38 @@ test('mobile search button: off, and without the Unraid arrows', async () => {
   eq([Boolean(off.q('.omnisearch-touch')), Boolean(alone.q('.omnisearch-touch'))], [false, true], 'off, alone');
 });
 
+const unraidSearch = async replaceSearch => {
+  const t = boot({ cfg: { replaceSearch }, body: '<div class="nav-item gui_search util"><a href="#">Search</a></div>' });
+  t.unraid = 0;
+  t.w.gui_search = () => t.unraid++;
+  // Unraid's own code, registered before Omnisearch's ready handler runs.
+  t.$('.nav-item.gui_search').hover(() => t.w.gui_search(), () => {});
+  t.w.addEventListener('keydown', e => { if (e.ctrlKey && e.keyCode === 75) t.w.gui_search(); });
+  await t.settle();
+  t.isOpen = () => Boolean(t.q('#omni-overlay')) && t.q('#omni-overlay').style.display !== 'none';
+  t.press = (extra = {}) => t.w.document.body.dispatchEvent(new t.w.KeyboardEvent('keydown', Object.assign({ key: 'k', code: 'KeyK', keyCode: 75, ctrlKey: true, bubbles: true, cancelable: true }, extra)));
+  return t;
+};
+
+test('Unraid search: replaced', async () => {
+  const t = await unraidSearch(true);
+  t.$('.nav-item.gui_search').trigger('mouseenter');
+  eq([t.isOpen(), t.unraid], [false, 0], 'the pointer over the icon opens nothing');
+  t.w.gui_search();
+  eq([t.isOpen(), t.unraid], [true, 0], 'the icon opens Omnisearch');
+  t.w.omnisearch.close();
+  t.press(); ok(t.isOpen(), 'Ctrl+K opens');
+  t.press(); ok(!t.isOpen(), 'Ctrl+K again closes');
+  t.press({ shiftKey: true, ctrlKey: false }); ok(!t.isOpen(), 'not with other keys');
+  eq(t.unraid, 0, 'the Unraid search never opened');
+});
+
+test('Unraid search: not replaced', async () => {
+  const t = await unraidSearch(false);
+  t.press(); t.w.gui_search(); t.$('.nav-item.gui_search').trigger('mouseenter');
+  eq([t.isOpen(), t.unraid], [false, 3], 'Unraid keeps its icon, shortcut and hover');
+});
+
 const setting = (title, extra = {}) => item('setting:Docker:' + title, title, Object.assign({ page: 'page:Docker', subtitle: 'Docker', url: '/Settings/Docker#omnisearch=' + encodeURIComponent(title) }, extra));
 const search = (items, query) => { const t = boot({ cache: { items, favorites: [] } }); t.w.omnisearch.open(); t.type(query); return t.titles(); };
 

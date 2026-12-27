@@ -14,6 +14,10 @@ function omni_touch_button(array $cfg): bool {
   return ($cfg['TOUCH_BUTTON'] ?? '') !== 'no';
 }
 
+function omni_replace_search(array $cfg): bool {
+  return ($cfg['REPLACE_SEARCH'] ?? '') === 'yes';
+}
+
 function omni_defaults(): array {
   return parse_ini_file(__DIR__ . '/../default.cfg') ?: [];
 }
