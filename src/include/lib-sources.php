@@ -118,7 +118,7 @@ function omni_markup_text(string $text, callable $translate): string {
 // tab_title() in Unraid's PageBuilder.php translates the _(text)_ parts, then the whole title.
 function omni_title_text(string $title): string { return omni_translate_text(omni_markup_text($title, 'omni_translate_text')); }
 
-// PHP in a label has a value only on the page. Keeps the text before it, without a bracket or a _( that stays open.
+// PHP in a label has a value only on the page.
 function omni_label_before_php(string $label): string {
   $label = strtr(substr($label, 0, strpos($label, '<?')), ['_(' => "\x01", ')_' => "\x02"]);
   $brackets = $marks = [];
@@ -145,15 +145,25 @@ function omni_setting_labels(string $text): array {
     $cut = str_contains($line, '<?');
     $labels[] = ['label' => $cut ? omni_label_before_php($line) : rtrim(substr($line, 0, -1)), 'cut' => $cut, 'keywords' => array_values($keywords)];
   }
+  // A cut name can be the same as a full name, which has the better link: the first one is used.
+  usort($labels, fn($a, $b) => $a['cut'] <=> $b['cut']);
   return $labels;
 }
 
-// The link has the name and the English name. A * after a name says that the page shows more text after it.
+// A browser reads the page as UTF-8 and shows U+FFFD for each byte that is not valid.
+function omni_browser_text(string $text): string {
+  $before = mb_substitute_character();
+  mb_substitute_character(0xFFFD);
+  try { return mb_scrub($text, 'UTF-8'); }
+  finally { mb_substitute_character($before); }
+}
+
 function omni_setting_item(string $page, string $url, string $subtitle, array $label): ?array {
   $english = omni_markup_text($label['label'], 'omni_untranslated');
   $local = omni_markup_text($label['label'], 'omni_translate_text');
   if ($english === '' || $local === '') return null;
-  $names = array_map(fn($name) => rawurlencode($name) . ($label['cut'] ? '*' : ''), array_unique([$local, $english]));
+  $onPage = omni_markup_text(omni_browser_text($label['label']), 'omni_untranslated');
+  $names = array_map(fn($name) => rawurlencode($name) . ($label['cut'] ? '*' : ''), array_unique([$local, $english, $onPage]));
   $item = [
     'type' => 'setting', 'id' => "setting:$page:" . mb_substr(str_replace('/', '-', $english), 0, 127 - mb_strlen($page)),
     'title' => $local, 'subtitle' => $subtitle, 'icon' => 'fa-sliders', 'page' => "page:$page",

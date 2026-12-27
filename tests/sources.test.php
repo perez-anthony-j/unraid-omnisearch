@@ -80,15 +80,20 @@ $setSite = ['Other' => ['Title' => 'System', 'Type' => 'menu'], 'DockerSettings'
   'Tab' => ['Title' => '_(Interface)_ eth0', 'text' => "_(MTU)_:\n: <input>"], 'Off' => ['Title' => 'Off', 'Cond' => 'false', 'text' => "_(Hidden)_:\n: x"],
   'UserEdit' => ['Title' => 'Edit User', 'text' => "_(Password)_:\n: x"], 'Template' => ['Title' => 'No menu', 'text' => "_(Lost)_:\n: x"]];
 $settings = omni_settings($setSite, $setTree, fn($p) => ($p['Cond'] ?? '') !== 'false');
-eq(array_column($settings, 'title'), ['Enable Docker', 'Docker Stop Timeout (seconds)', 'Included disk(s)', 'Read/Write mode', 'IPv4 network on interface', 'Temperature threshold', 'Theme', 'Max', 'Count', 'Size', 'Größe', trim(str_repeat('Long / ', 40)), 'MTU'],
+eq(array_column($settings, 'title'), ['Enable Docker', 'Docker Stop Timeout (seconds)', 'Included disk(s)', 'Read/Write mode', 'Theme', 'Größe', trim(str_repeat('Long / ', 40)), 'IPv4 network on interface', 'Temperature threshold', 'Max', 'Count', 'Size', 'MTU'],
   'names: once each, cut at PHP without open brackets; Latin-1 text; no comments, sentences, disabled pages, or pages that need a parameter');
 eq([$settings[0]['subtitle'], end($settings)['subtitle']], ['Docker', 'Docker › Interface eth0'], 'subtitle: the page, after its parent page but not after a menu');
 eq([$settings[1]['id'], $settings[1]['url']], ['setting:DockerSettings:Docker Stop Timeout (seconds)', '/Settings/DockerSettings#omnisearch=Docker%20Stop%20Timeout%20%28seconds%29'], 'id and link');
-eq($settings[4]['url'], '/Settings/DockerSettings#omnisearch=IPv4%20network%20on%20interface*', 'the link says that the name is cut');
+$byTitle = array_column($settings, null, 'title');
+eq($byTitle['IPv4 network on interface']['url'], '/Settings/DockerSettings#omnisearch=IPv4%20network%20on%20interface*', 'the link says that the name is cut');
 eq(array_filter(array_column($settings, 'id'), fn($id) => !omni_fav_valid($id)), [], 'favorites accept every id, also of a long name with slashes');
 eq(array_unique(array_column($settings, 'page')), [0 => 'page:DockerSettings', 12 => 'page:Tab'], 'the page of each setting');
 eq($settings[3]['id'], 'setting:DockerSettings:Read-Write mode', 'no slash in the id: favorites do not accept it');
-eq($settings[6]['keywords'], 'dark light', 'keywords from a search comment');
+eq($byTitle['Theme']['keywords'], 'dark light', 'keywords from a search comment');
+eq($byTitle['Größe']['url'], '/Settings/DockerSettings#omnisearch=' . rawurlencode('Größe') . '|' . rawurlencode("Gr\u{FFFD}\u{FFFD}e"), 'Latin-1: the link also has the text that a browser shows');
+$same = fn($text) => array_column(omni_settings(['Tab' => ['Title' => 'T', 'text' => $text]], $setTree, fn() => true), 'url');
+eq([$same("_(Count <?=\$n?>)_:\n: x\n_(Count)_:\n: x"), $same("_(Count)_:\n: x\n_(Count <?=\$n?>)_:\n: x")],
+   [['/Settings/Tab#omnisearch=Count'], ['/Settings/Tab#omnisearch=Count']], 'a full name goes before the same name cut at PHP');
 $all = array_merge($all, $settings);
 
 echo "# containers\n";

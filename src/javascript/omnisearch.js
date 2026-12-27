@@ -533,8 +533,6 @@
   }
   if (cfg.touchButton) $(addTouchButton);
 
-  // A setting's link ends in #omnisearch=<name>, or <name>|<English name>: a page can lack the translation.
-  // A * after a name says that the page shows more text after it.
   const JUMP_WAIT_MS = 2000, JUMP_ANIMATION_MS = 1000, JUMP_RETRY_MS = 200, NOTICE_MS = 12000;
   const JUMP_KEY = 'omnisearch.jump';
   const plainLabel = text => text.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '');
@@ -548,6 +546,8 @@
       return own;
     } catch (e) { return false; }
   }
+  // The names in a link, divided by |, are those that the page can show: translated, English, or with characters that are not valid.
+  // A * after a name says that the page shows more text after it.
   function parseNames(link) {
     try {
       return link.split('|').map(part => ({ title: decodeURIComponent(part.replace(/\*$/, '')), cut: part.endsWith('*') }))
@@ -589,7 +589,7 @@
   function markSetting(el) {
     el.scrollIntoView({ block: 'center' });
     const $mark = $(el).add($(el).next('dd')).removeClass('omnisearch-jump');
-    void el.offsetWidth; // Starts the animation again if the setting has the mark already.
+    void el.offsetWidth; // Without a layout between them, the browser ignores the remove and the add.
     $mark.addClass('omnisearch-jump').one('animationend', function () { $(this).removeClass('omnisearch-jump'); });
   }
   function showNotice(text) {

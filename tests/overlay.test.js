@@ -1088,6 +1088,12 @@ test('jump: says why it cannot show a setting', async () => {
   ok(!t.q('.omnisearch-notice'), 'a click closes it');
 });
 
+test('jump: a page with characters that are not valid', async () => {
+  const t = jumpBoot('<dl><dt>Gr\uFFFD\uFFFDe:</dt></dl>');
+  await t.jump('#omnisearch=' + encodeURIComponent('Größe') + '|' + encodeURIComponent('Gr\uFFFD\uFFFDe'));
+  eq(t.scrolled.length, 1, 'found by the text that the browser shows');
+});
+
 test('jump: a new jump stops the one before it', async () => {
   const t = jumpBoot('<dl><dt>Port:</dt></dl>');
   await t.jump('#omnisearch=Gone');
