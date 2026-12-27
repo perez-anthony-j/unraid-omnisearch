@@ -131,13 +131,15 @@
     }
     return s;
   }
+  // For a query with words from the setting and its page: below a name that contains the whole query, which has 700 or more.
+  const WORDS_SCORE = 500;
   function settingScore(query, it) {
     const whole = Math.max(...[it.title, it.en || ''].map(name => name.toLowerCase().includes(query.toLowerCase()) ? score(query, name) : 0));
     if (whole) return whole;
     const words = query.toLowerCase().split(/\s+/);
     const settingText = [it.title, it.en, it.keywords].join(' ').toLowerCase();
     const textWithPage = settingText + ' ' + (it.subtitle || '').toLowerCase();
-    return words.every(w => textWithPage.includes(w)) && words.some(w => settingText.includes(w)) ? 500 : 0;
+    return words.every(w => textWithPage.includes(w)) && words.some(w => settingText.includes(w)) ? WORDS_SCORE : 0;
   }
   const itemScore = (query, it) => it.type === 'setting' ? settingScore(query, it)
     : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5);
@@ -148,9 +150,9 @@
     const found = items.map(it => ({ it, s: itemScore(query, it) })).filter(r => r.s > 0)
       .sort((a, b) => (b.s + (TYPE_BOOST[b.it.type] || 0)) - (a.s + (TYPE_BOOST[a.it.type] || 0)))
       .map(r => r.it);
-    const others = found.filter(it => it.type !== 'setting').length;
-    let settingsLeft = Math.max(MAX_SETTINGS, MAX_RESULTS - others);
-    return found.filter(it => it.type !== 'setting' || settingsLeft-- > 0).slice(0, MAX_RESULTS);
+    const settings = found.filter(it => it.type === 'setting');
+    const extra = new Set(settings.slice(Math.max(MAX_SETTINGS, MAX_RESULTS - (found.length - settings.length))));
+    return found.filter(it => !extra.has(it)).slice(0, MAX_RESULTS);
   }
 
   const isFav = id => favorites.includes(id);
@@ -281,7 +283,23 @@
     $row.find('.omni-ask-text').one('animationend', finish);
     setTimeout(finish, ASK_LEAVE_MAX_MS);
   }
-  const COMPOSE_HASH = '#omni-compose&', COMPOSE_KEY = 'omnisearch.compose';
+  // Any site can link to the hashes of Omnisearch. Only a link picked in the search box, a short time ago, can show private
+  // keys, open the Compose editor or write a message. A pick is good for one page load or one change of the hash.
+  const PICK_KEY = 'omnisearch.pick', PICK_MAX_MS = 10000;
+  let picked = null;
+  function rememberPick(url) {
+    try { sessionStorage.setItem(PICK_KEY, JSON.stringify({ hash: new URL(url, location.href).hash, time: Date.now() })); } catch (e) {}
+  }
+  function takePick() {
+    picked = null;
+    try {
+      const pick = JSON.parse(sessionStorage.getItem(PICK_KEY));
+      sessionStorage.removeItem(PICK_KEY);
+      if (pick && Math.abs(Date.now() - pick.time) < PICK_MAX_MS) picked = pick.hash;
+    } catch (e) {}
+  }
+  takePick();
+  window.addEventListener('hashchange', takePick); // Before the listeners that use the pick.
   function perform(it, a) {
     addRecent(it);
     if (a.docker) dockerEvent(it, a);
@@ -292,10 +310,8 @@
     } else {
       const url = safeUrl(a.url || it.url);
       if (!url) return console.warn('omnisearch: link refused', a.url || it.url);
-      if (it.type === 'setting') rememberJump(url);
       close();
-      if (url.includes(COMPOSE_HASH)) try { sessionStorage.setItem(COMPOSE_KEY, url.slice(url.indexOf('#'))); } catch (e) {}
-      if (a.newTab) window.open(url, '_blank', 'noopener'); else location.assign(url);
+      if (a.newTab) window.open(url, '_blank', 'noopener'); else { rememberPick(url); location.assign(url); }
     }
   }
 
@@ -536,18 +552,8 @@
   if (cfg.touchButton) $(addTouchButton);
 
   const JUMP_WAIT_MS = 2000, JUMP_ANIMATION_MS = 1000, JUMP_RETRY_MS = 200, NOTICE_MS = 12000;
-  const JUMP_KEY = 'omnisearch.jump';
   const plainLabel = text => text.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '');
   const labelText = text => plainLabel(text).toLowerCase();
-  // Links from other sites must not show private keys: only a jump from the search box opens them.
-  function rememberJump(url) { try { sessionStorage.setItem(JUMP_KEY, url.slice(url.indexOf('#'))); } catch (e) {} }
-  function isOwnJump(hash) {
-    try {
-      const own = sessionStorage.getItem(JUMP_KEY) === hash;
-      sessionStorage.removeItem(JUMP_KEY);
-      return own;
-    } catch (e) { return false; }
-  }
   // The names in a link, divided by |, are those that the page can show: translated, English, or with characters that are not valid.
   // A * after a name says that the page shows more text after it.
   function parseNames(link) {
@@ -578,7 +584,7 @@
       [...section.classList].some(name => icon.getAttribute('onclick').includes(`'div.${name}'`));
     return [...document.querySelectorAll(withKeys ? `${ARROWS}, ${KEYS}` : ARROWS)].find(icon => opensById(icon) || opensByClass(icon));
   }
-  function closedSections(el, withKeys) {
+  function closedSectionIcons(el, withKeys) {
     const icons = [];
     for (let e = el; e && e !== document.body; e = e.parentElement) {
       if (getComputedStyle(e).display !== 'none') continue;
@@ -608,56 +614,51 @@
     markSetting(above);
     showNotice(t('jumpHiddenBelow', name, plainLabel(above.textContent)));
   }
-  let lastJump = 0;
-  function lookForSetting(names, withKeys) {
-    const jump = ++lastJump, until = Date.now() + JUMP_WAIT_MS;
-    let tabOpened = false, sectionsOpened = false, pageReady = false;
-    const visible = labels => labels.find(el => $(el).is(':visible'));
-    function openTab(labels) {
-      const tab = !tabOpened && labels.map(closedTab).find(Boolean);
-      if (tab) { tabOpened = true; tab.click(); }
-    }
-    function openSections(labels) {
-      const icons = !sectionsOpened && labels.map(el => closedSections(el, withKeys)).find(list => list.length);
-      if (icons) { sectionsOpened = true; icons.forEach(icon => icon.click()); }
-    }
-    // The page's own scripts can show the setting some time after the page loads.
-    (function look() {
-      if (jump !== lastJump) return;
-      const labels = findLabels(names);
-      if (!visible(labels)) openTab(labels);
-      // Not on the first look: the page's own scripts set its sections after this one runs.
-      if (pageReady && !visible(labels)) openSections(labels);
-      pageReady = true;
-      const el = visible(labels), now = Date.now();
-      const moving = el && now < until + JUMP_ANIMATION_MS && $(el).parents().is(':animated');
-      if (el && !moving) markSetting(el);
-      else if (moving || now < until) setTimeout(look, JUMP_RETRY_MS);
-      else explainNoJump(names[0].title, labels);
-    })();
+  let currentJump = null;
+  const visibleLabel = labels => labels.find(el => $(el).is(':visible'));
+  function openTab(jump, labels) {
+    const tab = !jump.tabOpened && labels.map(closedTab).find(Boolean);
+    if (tab) { jump.tabOpened = true; tab.click(); }
+  }
+  function openSections(jump, labels) {
+    const icons = !jump.sectionsOpened && labels.map(el => closedSectionIcons(el, jump.own)).find(list => list.length);
+    if (icons) { jump.sectionsOpened = true; icons.forEach(icon => icon.click()); }
+  }
+  function openAround(jump, labels) {
+    if (!visibleLabel(labels)) openTab(jump, labels);
+    // Not on the first look: the page's own scripts set its sections after this one runs.
+    if (jump.pageReady && !visibleLabel(labels)) openSections(jump, labels);
+    jump.pageReady = true;
+  }
+  // The page's own scripts can show the setting some time after the page loads.
+  function lookForSetting(jump) {
+    if (jump !== currentJump) return;
+    const labels = findLabels(jump.names);
+    openAround(jump, labels);
+    const el = visibleLabel(labels), now = Date.now();
+    const moving = el && now < jump.until + JUMP_ANIMATION_MS && $(el).parents().is(':animated');
+    if (el && !moving) markSetting(el);
+    else if (moving || now < jump.until) setTimeout(() => lookForSetting(jump), JUMP_RETRY_MS);
+    else if (jump.own) explainNoJump(jump.names[0].title, labels);
   }
   function jumpToSetting() {
     const link = /^#omnisearch=(.+)$/.exec(location.hash);
     if (!link) return;
-    const names = parseNames(link[1]), own = isOwnJump(location.hash);
+    const jump = currentJump = { names: parseNames(link[1]), own: picked === location.hash, until: Date.now() + JUMP_WAIT_MS };
     // Without the hash, a reload does not jump again and the same link operates a second time.
     history.replaceState(history.state, '', location.pathname + location.search);
     $('.omnisearch-notice').remove();
-    if (names.length) lookForSetting(names, own);
-    else { lastJump++; showNotice(t('jumpMissing', link[1])); }
+    if (jump.names.length) lookForSetting(jump);
   }
   $(jumpToSetting);
   window.addEventListener('hashchange', jumpToSetting);
 
+  const COMPOSE_HASH = '#omni-compose&';
   // Compose Manager has no link to its editor, so the Edit YAML and Edit ENV links carry the stack in the hash.
   function openComposeEditor() {
     if (!location.hash.startsWith(COMPOSE_HASH)) return;
-    // Any site can link to this hash, so open only the link that the user picked in the search box. The page cannot
-    // confirm the stack instead: Compose Manager Plus loads its rows after the page.
-    try {
-      if (sessionStorage.getItem(COMPOSE_KEY) !== location.hash) return;
-      sessionStorage.removeItem(COMPOSE_KEY);
-    } catch (e) { return; }
+    // The page cannot confirm the stack instead: Compose Manager Plus loads its rows after the page.
+    if (picked !== location.hash) return;
     const p = new URLSearchParams(location.hash.slice(1)), folder = p.get('folder'), name = p.get('name') || folder;
     if (!folder) return;
     const file = p.get('file') === 'env' ? 'env' : 'compose';

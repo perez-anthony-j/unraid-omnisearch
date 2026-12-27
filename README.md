@@ -139,7 +139,8 @@ install-local.sh         builds and installs the plugin properly from the local 
 ## Developing
 
 `dev-sync.sh`, `build.sh` and the tests need Node 18 or later on the machine that runs them
-(on the Unraid server too, for `dev-sync.sh`). The tests also need PHP 8.
+(on the Unraid server too, for `dev-sync.sh`). The tests also need PHP 8 with the
+`mbstring` extension (a separate package on Debian and Ubuntu; Unraid has it).
 
 ```bash
 ./dev-sync.sh            # copy into /usr/local/emhttp/plugins/omnisearch, then reload the browser
@@ -239,7 +240,7 @@ shows only image URLs and plain icon classes as icons, and opens only the Docker
 - Compose Manager has no link to its editor. Edit YAML and Edit ENV open its page with the stack in the URL hash, and
   `openComposeEditor()` calls Compose Manager's functions: `openEditorModalByProject()` (Compose Manager Plus), or
   `editComposeFile()` and `editEnv()` (the original). It opens only a link that was picked in the search box
-  (`sessionStorage` remembers it), because any site can link to that hash. A Compose Manager update can break this.
+  (`sessionStorage` remembers it for one page load, 10 seconds at most), because any site can link to that hash. A Compose Manager update can break this.
   Omnisearch shows a message when the function is missing or, in the original, when the stack is not on the page. It
   cannot detect other failures: the functions do not report them.
 - `DockerTemplates::getAllInfo()` resolves WebUI URLs (`[IP]`, `[PORT:x]`) and icons like the Docker tab.
@@ -260,6 +261,7 @@ Omnisearch is ready for translation; it ships in English only.
   When that language pack is installed, Omnisearch copies its file there on page load and deletes Unraid's
   cached copy (`omnisearch.dot`) after an update. It never creates the folder.
 - Page titles use the language files of their tab, as in Unraid's menus. A translated page is also found by its English name.
+  Setting names use the language files that their own page uses.
 
 ## Releasing
 

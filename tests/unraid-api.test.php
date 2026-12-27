@@ -7,6 +7,8 @@ require_once "$docroot/webGui/include/PageBuilder.php";
 require_once "$docroot/plugins/dynamix.vm.manager/include/libvirt.php";
 
 $missing = [];
+$translations = (string)@file_get_contents("$docroot/webGui/include/Translations.php");
+if (!str_contains($translations, 'function parse_plugin(')) $missing[] = 'function parse_plugin()';
 foreach (['parse_plugin_cfg', 'pools_filter', '_var', 'autov', 'build_pages', 'page_enabled', 'get_ini_key', 'get_file_key'] as $fn)
   if (!function_exists($fn)) $missing[] = "function $fn()";
 foreach (['enabled', 'get_domains', 'get_domain_by_name', 'domain_get_info', 'domain_state_translate', 'domain_get_icon_url',

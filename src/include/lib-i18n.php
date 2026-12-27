@@ -27,6 +27,19 @@ function omni_language_files(string $docroot, string $locale): array {
   return array_values(array_filter($names, fn($name) => !preg_match('/^(helptext|translations|javascript.*)$/', $name)));
 }
 
+// A page shows the texts of translations.txt ($global) and of the files that have the names in its URL. The texts of all files
+// come after them, for a plugin that loads its own file on its page.
+function omni_in_language_of(string $url, array $global, callable $build): mixed {
+  global $language;
+  $all = $language;
+  $language = $global;
+  try {
+    foreach (array_filter(explode('/', $url)) as $name) parse_plugin($name);
+    $language += $all;
+    return $build();
+  } finally { $language = $all; }
+}
+
 function omni_translate_text(string $english): string {
   return function_exists('_') ? html_entity_decode(strip_tags(_($english)), ENT_QUOTES | ENT_HTML5) : $english;
 }
