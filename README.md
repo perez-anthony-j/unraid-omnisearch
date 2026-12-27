@@ -304,6 +304,8 @@ Do not rename or transfer the repository after it is listed.
 
 - Sources: plugins, FolderView folders.
 - Cache the page list (it only changes when plugins are installed or updated).
+- A result row for each Compose Manager stack, with Compose Up, Compose Down, Update, Edit YAML and Edit ENV. The rows must
+  come from Compose Manager's list of stacks, because Compose Down removes the containers. Down and Update must ask first.
 
 ## License
 
