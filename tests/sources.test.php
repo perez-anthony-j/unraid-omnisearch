@@ -107,7 +107,42 @@ eq([$act($cts[0], 'stop')['docker'], $act($cts[0], 'stop')['confirm']], ['stop',
 eq($cts[1]['url'], '', 'a WebUI that is not http(s) is dropped');
 $evil = omni_containers([['Name' => 'x', 'Running' => true, 'Image' => 'x', 'Id' => '1']], ['x' => ['shell' => 'sh; rm -rf /']]);
 eq($act($evil[0], 'console')['terminal'][2], 'sh', 'a shell that is not a plain command name is replaced by sh');
-$all = array_merge($all, $cts);
+$tpl = '/boot/config/plugins/dockerMan/templates-user/my-plex app.xml';
+$ct = fn($name) => ['Name' => $name, 'Running' => false, 'Image' => 'x', 'Id' => '1'];
+$edit = omni_containers([$ct('plex'), $ct('other')], ['plex' => ['template' => $tpl], 'other' => ['template' => false]], '/Docker');
+eq($act($edit[0], 'edit')['url'], '/Docker/UpdateContainer?xmlTemplate=edit:/boot/config/plugins/dockerMan/templates-user/my-plex%20app.xml', 'edit opens the template');
+eq($ids($edit[1]), ['logs', 'start'], 'no template: no edit');
+
+$root2 = "$dir/projects"; $far = "$dir/far"; $shared = "$dir/shared";
+foreach (['Immich', 'oauth2-proxy', 'far', 'a', 'b'] as $f) mkdir("$root2/$f", 0777, true);
+file_put_contents("$root2/oauth2-proxy/name", "OAuth & proxy\n");
+file_put_contents("$root2/far/indirect", "$far/\n");
+file_put_contents("$root2/a/indirect", $shared); file_put_contents("$root2/b/indirect", $shared);
+$raw = fn($name, $wd) => ['Names' => ["/$name"], 'Labels' => $wd === null ? [] : ['com.docker.compose.project.working_dir' => $wd]];
+$stacks = omni_compose_stacks([$raw('immich', "$root2/Immich"), $raw('oauth', "$root2/oauth2-proxy"), $raw('far', $far),
+  $raw('shared', $shared), $raw('cli', '/root/x'), $raw('plain', null)], omni_compose_folders($root2));
+eq($stacks, ['immich' => ['folder' => 'Immich', 'name' => 'Immich'], 'oauth' => ['folder' => 'oauth2-proxy', 'name' => 'OAuth & proxy'],
+  'far' => ['folder' => 'far', 'name' => 'far']], 'stack from the working directory, not the project name; ambiguous and unknown ones left out');
+// "1" sorts before its target and "z" after it.
+foreach (['1', 'one', 'two', 'z', 'self'] as $f) mkdir("$dir/claimed/$f", 0777, true);
+foreach (['1' => 'one', 'z' => 'two', 'self' => 'self'] as $f => $to) file_put_contents("$dir/claimed/$f/indirect", "$dir/claimed/$to");
+$claimed = omni_compose_folders("$dir/claimed");
+eq([$claimed["$dir/claimed/one"], $claimed["$dir/claimed/two"]], [null, null], "an indirect to another stack's folder is ambiguous in either order");
+eq($claimed["$dir/claimed/self"]['folder'], 'self', 'an indirect to its own folder is not');
+$comp = omni_containers([$ct('oauth'), $ct('plain')], ['oauth' => ['template' => $tpl]], '/Docker', $stacks, '/Docker/compose.manager');
+eq($ids($comp[0]), ['logs', 'start', 'editCompose', 'editEnv'], 'compose container actions: no edit, also with a template');
+eq($act($comp[0], 'editEnv')['url'], '/Docker/compose.manager#omni-compose&folder=oauth2-proxy&name=OAuth+%26+proxy&file=env', 'the link names the stack and the file');
+eq($ids(omni_containers([$ct('oauth')], [], '/Docker', $stacks)[0]), ['logs', 'start'], 'no Compose page: no compose edit');
+$cSite = ['Compose' => ['name' => 'Compose'], 'compose.manager' => ['name' => 'compose.manager']];
+$cTree = omni_page_tree(['Docker' => 'Tasks', 'Compose' => 'Tasks', 'compose.manager' => 'Docker']);
+$cUrl = fn(array $on) => omni_compose_url($cSite, $cTree, fn($p) => in_array($p['name'], $on, true));
+eq([$cUrl(['Compose', 'compose.manager']), $cUrl(['Compose']), $cUrl(['compose.manager']), $cUrl([])], ['/Compose', '/Compose', '/Docker/compose.manager', ''],
+  'Compose page: both, one disabled, the other disabled, neither enabled');
+eq(omni_compose_url([], $cTree, fn() => true), '', 'Compose Manager not installed: no page');
+$cRoot = '/boot/config/plugins/compose.manager/projects';
+eq([omni_compose_root([]), omni_compose_root(['PROJECTS_FOLDER' => '']), omni_compose_root(['PROJECTS_FOLDER' => '/mnt/user/stacks/'])], [$cRoot, $cRoot, '/mnt/user/stacks'],
+  'projects folder: not set, empty, set');
+$all = array_merge($all, $cts, $edit, $comp);
 
 echo "# VMs\n";
 $vm = fn($name, $state, $url = '', $web = false) => ['name' => $name, 'uuid' => "uuid-$name", 'state' => $state, 'icon' => 'fa-windows', 'description' => '', 'url' => $url, 'webConsole' => $web];

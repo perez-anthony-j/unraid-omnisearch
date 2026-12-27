@@ -20,7 +20,7 @@ $files = [
   'plugins/dynamix.vm.manager/vnc.html', 'plugins/dynamix.vm.manager/spice.html', 'webGui/include/OpenTerminal.php',
 ];
 foreach ($files as $f) if (!is_file("$docroot/$f")) $missing[] = $f;
-foreach (['Main', 'Device', 'Browse', 'Shares', 'Share', 'UserEdit', 'UpdateVM'] as $p)
+foreach (['Main', 'Device', 'Browse', 'Shares', 'Share', 'UserEdit', 'UpdateVM', 'UpdateContainer'] as $p)
   if (!glob("$docroot/plugins/*/$p.page")) $missing[] = "$p.page";
 if (!glob("$docroot/plugins/*/Boot.page") && !glob("$docroot/plugins/*/Flash.page")) $missing[] = 'Boot.page or Flash.page';
 $vmajax = (string)@file_get_contents("$docroot/plugins/dynamix.vm.manager/include/VMajax.php");

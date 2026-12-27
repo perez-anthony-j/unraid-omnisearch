@@ -196,7 +196,49 @@ function omni_settings(array $site, array $tree, callable $enabled): array {
   return array_values($items);
 }
 
-function omni_containers(array $containers, array $info): array {
+// Compose Manager has two pages, and its settings enable one of them.
+function omni_compose_url(array $site, array $tree, callable $enabled): string {
+  foreach (['Compose', 'compose.manager'] as $page)
+    if (isset($site[$page], $tree[$page]) && $enabled($site[$page])) return $tree[$page]['url'];
+  return '';
+}
+
+// The settings page of Compose Manager can save the folder empty.
+function omni_compose_root(array $cfg): string {
+  return rtrim(($cfg['PROJECTS_FOLDER'] ?? '') ?: '/boot/config/plugins/compose.manager/projects', '/');
+}
+
+// Compose Manager names a stack by its folder, which can differ from the Compose project name. The folder's
+// "indirect" file points to Compose files that are somewhere else.
+function omni_compose_folders(string $root): array {
+  $stacks = [];
+  foreach (glob("$root/*", GLOB_ONLYDIR) ?: [] as $path) {
+    $read = fn($file) => is_file("$path/$file") ? trim((string)@file_get_contents("$path/$file")) : '';
+    $folder = basename($path);
+    $name = $read('name');
+    $stack = ['folder' => $folder, 'name' => $name !== '' ? $name : $folder];
+    // Two stacks that share one directory cannot be told apart: offer no edit.
+    foreach (array_unique(array_filter([$path, rtrim($read('indirect'), '/')])) as $dir)
+      $stacks[$dir] = array_key_exists($dir, $stacks) ? null : $stack;
+  }
+  return $stacks;
+}
+
+function omni_compose_stacks(array $containers, array $folders): array {
+  $stacks = [];
+  foreach ($containers as $ct) {
+    $dir = rtrim($ct['Labels']['com.docker.compose.project.working_dir'] ?? '', '/');
+    if (isset($folders[$dir])) $stacks[ltrim($ct['Names'][0] ?? '', '/')] = $folders[$dir];
+  }
+  return $stacks;
+}
+
+function omni_compose_actions(array $stack, string $composeUrl): array {
+  $url = fn($file) => "$composeUrl#omni-compose&" . http_build_query($stack + ['file' => $file]);
+  return [omni_action('editCompose', 'editCompose', ['url' => $url('compose')]), omni_action('editEnv', 'editEnv', ['url' => $url('env')])];
+}
+
+function omni_containers(array $containers, array $info, string $dockerUrl = '/Docker', array $stacks = [], string $composeUrl = ''): array {
   $items = [];
   foreach ($containers as $ct) {
     $name = $ct['Name']; $tpl = $info[$name] ?? [];
@@ -210,6 +252,9 @@ function omni_containers(array $containers, array $info): array {
       omni_action('console', 'console', ['terminal' => ['docker', $name, $shell]]),
       omni_action('stop', 'stop', ['docker' => 'stop', 'confirm' => 'stopConfirm']));
     else $actions[] = omni_action('start', 'start', ['docker' => 'start']);
+    if ($composeUrl !== '' && isset($stacks[$name])) array_push($actions, ...omni_compose_actions($stacks[$name], $composeUrl));
+    elseif (!empty($tpl['template']))
+      $actions[] = omni_action('edit', 'edit', ['url' => "$dockerUrl/UpdateContainer?xmlTemplate=edit:" . omni_query($tpl['template'])]);
     $items[] = [
       'type' => 'container', 'id' => "container:$name", 'title' => $name,
       'subtitle' => $ct['Image'], 'icon' => $tpl['icon'] ?? '', 'url' => $url,
