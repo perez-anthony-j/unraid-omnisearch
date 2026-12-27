@@ -11,6 +11,7 @@ $omniDef = omni_defaults();
 $omniAttr = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES);
 $omniYesNo = fn($cfg, $list) => omni_list_shown($cfg, $list) ? 'yes' : 'no';
 $omniTouch = fn($cfg) => omni_touch_button($cfg) ? 'yes' : 'no';
+$omniReplace = fn($cfg) => omni_replace_search($cfg) ? 'yes' : 'no';
 ?>
 
 <form markdown="1" id="omnisearch-settings" name="omnisearch_settings" method="POST" action="/update.php" target="progressFrame">
@@ -31,6 +32,19 @@ To stop without a change, push <strong>Esc</strong>.</p>
 <p>The browser or the operating system keeps some shortcuts. This page does not let you use these shortcuts.
 It shows a warning if a shortcut replaces a different function.</p>
 <p><strong>Default</strong> sets all settings on this page to their default values. To save the change, click <strong>Apply</strong>.</p>
+:end
+</blockquote>
+
+_(Replace the Unraid search)_:
+: <select name="REPLACE_SEARCH" class="omnisearch-settings-opt lock" data-default="<?=$omniReplace($omniDef)?>">
+  <?=mk_option($omniReplace($omniCfg), 'yes', _('Yes'))?>
+  <?=mk_option($omniReplace($omniCfg), 'no', _('No'))?>
+  </select>
+
+<blockquote class="inline_help">
+:omnisearch_settings_replace_plug:
+<p>If you select <strong>Yes</strong>, the search icon of Unraid opens Omnisearch. Ctrl + K (Cmd + K on a Mac) also opens Omnisearch.</p>
+<p>This does not change the files of Unraid. To use the Unraid search again, select <strong>No</strong>.</p>
 :end
 </blockquote>
 

@@ -23,6 +23,8 @@ foreach ($files as $f) if (!is_file("$docroot/$f")) $missing[] = $f;
 foreach (['Main', 'Device', 'Browse', 'Shares', 'Share', 'UserEdit', 'UpdateVM'] as $p)
   if (!glob("$docroot/plugins/*/$p.page")) $missing[] = "$p.page";
 if (!glob("$docroot/plugins/*/Boot.page") && !glob("$docroot/plugins/*/Flash.page")) $missing[] = 'Boot.page or Flash.page';
+$search = (string)@file_get_contents("$docroot/plugins/dynamix.gui.search/gui_search.page");
+foreach (['function gui_search()', ".nav-item.gui_search'"] as $part) if (!str_contains($search, $part)) $missing[] = "gui_search.page $part";
 $vmajax = (string)@file_get_contents("$docroot/plugins/dynamix.vm.manager/include/VMajax.php");
 foreach (['domain-start', 'domain-start-console', 'domain-stop', 'domain-destroy', 'domain-resume', 'domain-pmwakeup'] as $cmd)
   if (!str_contains($vmajax, "case '$cmd':")) $missing[] = "VMajax.php $cmd";

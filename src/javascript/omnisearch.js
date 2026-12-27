@@ -508,10 +508,20 @@
   function close() { asking = null; if ($overlay) $overlay.hide(); isOpenNow = false; }
   function isOpen() { return isOpenNow; }
 
+  // The same keys as in Unraid's gui_search.page, which does not use them in the sidebar themes.
+  const isUnraidSearchKey = e => e.code === 'KeyK' && !e.shiftKey && !e.altKey && (IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  function replaceUnraidSearch() {
+    // The icon calls this function by its name. The sidebar themes also call it when the pointer is over the icon.
+    $('.nav-item.gui_search').off('mouseenter mouseleave');
+    window.gui_search = open;
+  }
+  if (cfg.replaceSearch) $(replaceUnraidSearch);
+
   window.addEventListener('keydown', e => {
     if (e.target && e.target.closest && e.target.closest('[data-omnisearch-settings-record]')) return;
     // Capture phase, so this runs before the webGui's own handlers (GUI Search also uses Ctrl+K).
-    if (isHotkey(e)) { e.preventDefault(); e.stopPropagation(); isOpen() ? close() : open(); }
+    const replaced = cfg.replaceSearch && isUnraidSearchKey(e);
+    if (isHotkey(e) || replaced) { e.preventDefault(); e.stopPropagation(); isOpen() ? close() : open(); }
   }, true);
 
   function addTouchButton() {

@@ -38,8 +38,12 @@ Bug reports are accepted for Unraid 7.3.4 and later only. Write your Unraid vers
 | Enter | Does the selected action (the first action if you do not select one) |
 | Esc, or click outside the box | Closes the search box |
 
-On a phone or a tablet, tap the search button next to the Back To Top arrow (bottom right).
-Tap a result to select it, then tap an action. A result with only one action opens with the first tap.
+Other ways to open it, which you can set in [the settings](#settings):
+
+- On a phone or a tablet, the search button next to the Back To Top arrow (bottom right).
+- The search icon of Unraid and Ctrl+K (Cmd+K on a Mac), if you let Omnisearch replace the Unraid search.
+
+On a phone or a tablet, tap a result to select it, then tap an action. A result with only one action opens with the first tap.
 
 Omnisearch finds:
 
@@ -80,13 +84,14 @@ Favorites are not shown again in Recent. To empty the list, click **Clear**.
 Recent items are kept in the browser (localStorage), not on the flash drive.
 Each browser has its own list. This prevents many small writes to the Unraid flash device.
 
-### Settings for the lists
+### Settings
 
 On **Settings → User Utilities → Omnisearch**:
 
 | Setting | Control | Function |
 |---|---|---|
 | Keyboard shortcut | Click, then push the new keys | Opens and closes Omnisearch. |
+| Replace the Unraid search | Yes, No (default) | The search icon of Unraid and Ctrl+K (Cmd+K on a Mac) open Omnisearch. No Unraid file changes. |
 | Mobile search button | Yes, No | Shows a search button next to the Back To Top arrow on phones and tablets. |
 | Display order | List: eye (show / hide), up and down arrows | The lists that show in an empty search box, and their order. Enter in an empty search box opens the first item of the top list. A hidden list keeps its position. Hiding Favorites also removes the stars (the saved favorites stay). Hiding Recent stops the record of opened items. |
 
