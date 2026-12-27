@@ -1,0 +1,2 @@
+- Containers of the same Compose stack are together in the results, below the name of the stack. Search for that name to
+  find them. This also works for stacks that Compose Manager does not have, for example those of Dockge.

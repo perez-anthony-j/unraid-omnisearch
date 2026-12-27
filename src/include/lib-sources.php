@@ -238,12 +238,24 @@ function omni_compose_stacks(array $containers, array $folders): array {
   return $stacks;
 }
 
+// Docker Compose labels the containers of every stack, also of one that Compose Manager does not have.
+function omni_compose_projects(array $containers, array $stacks): array {
+  $projects = [];
+  foreach ($containers as $ct) {
+    $name = ltrim($ct['Names'][0] ?? '', '/');
+    $project = $ct['Labels']['com.docker.compose.project'] ?? '';
+    if ($project !== '') $projects[$name] = ['stack' => $project, 'stackName' => $stacks[$name]['name'] ?? $project];
+  }
+  return $projects;
+}
+
 function omni_compose_actions(array $stack, string $composeUrl): array {
   $url = fn($file) => "$composeUrl#omni-compose&" . http_build_query($stack + ['file' => $file]);
   return [omni_action('editCompose', 'editCompose', ['url' => $url('compose')]), omni_action('editEnv', 'editEnv', ['url' => $url('env')])];
 }
 
-function omni_containers(array $containers, array $info, string $dockerUrl = '/Docker', array $stacks = [], string $composeUrl = ''): array {
+function omni_containers(array $containers, array $info, string $dockerUrl = '/Docker', array $stacks = [], string $composeUrl = '',
+    array $projects = []): array {
   $items = [];
   foreach ($containers as $ct) {
     $name = $ct['Name']; $tpl = $info[$name] ?? [];
@@ -264,7 +276,7 @@ function omni_containers(array $containers, array $info, string $dockerUrl = '/D
       'type' => 'container', 'id' => "container:$name", 'title' => $name,
       'subtitle' => $ct['Image'], 'icon' => $tpl['icon'] ?? '', 'url' => $url,
       'cid' => $ct['Id'], 'state' => $running ? 'running' : 'stopped', 'actions' => $actions,
-    ];
+    ] + ($projects[$name] ?? []);
   }
   return $items;
 }

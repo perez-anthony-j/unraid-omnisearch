@@ -131,7 +131,7 @@
     }
     return s;
   }
-  // For a query with words from the setting and its page: below a name that contains the whole query, which has 700 or more.
+  // For a query with words from an item and its page or stack: below a name that contains the whole query, which has 700 or more.
   const WORDS_SCORE = 500;
   function settingScore(query, it) {
     const whole = Math.max(...[it.title, it.en || ''].map(name => name.toLowerCase().includes(query.toLowerCase()) ? score(query, name) : 0));
@@ -141,8 +141,12 @@
     const textWithPage = settingText + ' ' + (it.subtitle || '').toLowerCase();
     return words.every(w => textWithPage.includes(w)) && words.some(w => settingText.includes(w)) ? WORDS_SCORE : 0;
   }
+  function stackScore(query, it) {
+    const text = `${it.title} ${it.stackName}`.toLowerCase();
+    return it.stack && query.toLowerCase().split(/\s+/).every(w => text.includes(w)) ? WORDS_SCORE : 0;
+  }
   const itemScore = (query, it) => it.type === 'setting' ? settingScore(query, it)
-    : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5);
+    : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5, stackScore(query, it));
   const TYPE_BOOST = { container: 50, vm: 50, share: 30, disk: 30, user: 20, setting: -250 };
   function search(query) {
     query = query.trim();
@@ -375,14 +379,18 @@
     return LIST_ORDER.map(name => byList[name]).filter(Boolean);
   }
 
+  function parentOf(it) {
+    if (it.type === 'setting') return { id: it.page, name: it.subtitle };
+    return it.stack ? { id: 'stack:' + it.stack, name: it.stackName } : null;
+  }
   function searchGroups(found) {
-    const groups = [], byPage = {};
+    const groups = [], byParent = {};
     found.forEach(it => {
-      const isSetting = it.type === 'setting', page = isSetting ? it.page : it.id;
-      if (isSetting && byPage[page]) { byPage[page].items.push(it); return; }
-      const group = { head: isSetting ? heading(it.subtitle).addClass('omni-page-head') : null, items: [it] };
+      const parent = parentOf(it), key = parent ? parent.id : it.id;
+      if (parent && byParent[key]) { byParent[key].items.push(it); return; }
+      const group = { head: parent ? heading(parent.name).addClass('omni-parent-head') : null, items: [it] };
       groups.push(group);
-      if (!byPage[page]) byPage[page] = group;
+      if (!byParent[key]) byParent[key] = group;
     });
     return groups;
   }
@@ -416,7 +424,7 @@
     const $text = $('<span class="omni-text">').append($('<span class="omni-title">').text(it.title));
     const showActs = i === selected && acts.length > 1;
     if (showActs) $li.attr('title', it.subtitle || '');
-    else if (!nested) $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
+    else if (!nested || it.type !== 'setting') $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
     $li.append($icon, $text);
     if (it.state) $li.append($('<span class="omni-state">').addClass('omni-state-' + it.state).text(t(it.state)));
     if (SHOW_FAV) $('<button type="button" class="omni-star">').toggleClass('omni-star-on', fav)
@@ -456,7 +464,7 @@
     let n = 0;
     groups.forEach(g => {
       if (g.head && g.items.length) $list.append(g.head);
-      g.items.forEach(it => $list.append(row(it, n++, !empty && it.type === 'setting')));
+      g.items.forEach(it => $list.append(row(it, n++, !empty && parentOf(it))));
     });
     const active = $list.find('.omni-action.omni-active')[0];
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });

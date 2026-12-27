@@ -59,7 +59,7 @@
   border-radius: 8px; border-left: 3px solid transparent; cursor: pointer;
 }
 #omni-overlay .omni-item.omni-nested { margin-left: 28px; padding-top: 4px; padding-bottom: 4px; }
-#omni-overlay .omni-section.omni-page-head { text-transform: none; letter-spacing: normal; }
+#omni-overlay .omni-section.omni-parent-head { text-transform: none; letter-spacing: normal; }
 #omni-overlay .omni-item:hover { background: var(--omni-hover); }
 #omni-overlay .omni-item.omni-selected { background: var(--omni-hover); border-left-color: var(--omni-strong); }
 #omni-overlay .omni-icon { width: 28px; height: 28px; flex: none; display: flex; align-items: center; justify-content: center; }

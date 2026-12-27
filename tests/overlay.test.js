@@ -980,7 +980,7 @@ test('settings: grouped by page', async () => {
   const d = boot({ cache: { items: [setting('Docker PID Limit'), item('container:d', 'docker-proxy'), item('page:Docker', 'Docker')], favorites: [] } });
   d.w.omnisearch.open(); d.type('docker');
   eq(d.titles(), ['docker-proxy', 'Docker', 'Docker PID Limit'], 'below the row of the page');
-  ok(!d.q('.omni-page-head') && !d.q('.omni-nested .omni-sub'), 'no heading and no second page name');
+  ok(!d.q('.omni-parent-head') && !d.q('.omni-nested .omni-sub'), 'no heading and no second page name');
 });
 
 test('settings: every word must match, in any order', async () => {
@@ -990,6 +990,35 @@ test('settings: every word must match, in any order', async () => {
   eq(search(items, 'docker'), ['Docker PID Limit'], 'the page name alone does not match');
   eq(search(items, 'dpl'), [], 'no loose match');
   eq([search(items, 'dark'), search(items, 'language')], [['Theme'], ['Sprache']], 'keywords and the English name');
+});
+
+test('stacks: containers of a stack are together below its name', async () => {
+  const ct = (name, stack, extra = {}) => item('container:' + name, name, Object.assign({ subtitle: 'image/' + name }, stack ? { stack, stackName: stack } : {}, extra));
+  const items = [ct('web-server'), ct('shop-web', 'shop'), ct('blog-web', 'blog'), ct('shop-db', 'shop'), ct('cron', 'jobs', { stackName: 'My Jobs' }), item('page:Shop', 'Shop')];
+  const t = boot({ cache: { items, favorites: ['container:shop-db'] } });
+  const list = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-section, #omni-overlay .omni-title')].map(e => e.textContent);
+  t.w.omnisearch.open();
+  eq([list().includes('shop'), t.q('.omni-nested')], [false, null], 'the favorites have no groups');
+  t.type('web');
+  eq(list(), ['web-server', 'shop', 'shop-web', 'blog', 'blog-web'], 'a heading for each stack, none for other containers');
+  eq([t.w.document.querySelectorAll('.omni-nested').length, t.w.document.querySelectorAll('.omni-nested .omni-sub').length], [2, 2], 'they keep the image name');
+  t.type('shop');
+  eq(list(), ['shop', 'shop-db', 'shop-web', 'Shop'], 'a page with the name of the stack stays separate');
+  t.type('my jobs');
+  eq(list(), ['My Jobs', 'cron'], 'found by the name of the stack');
+  t.type('jobs cron');
+  eq(list(), ['My Jobs', 'cron'], 'words from both names');
+  t.type('jobs web');
+  eq(list(), [], 'not if a word is in neither');
+  t.type('shop'); t.key('ArrowDown');
+  eq(t.selected(), 'shop-web', 'the arrow keys follow the list');
+});
+
+test('stacks: a better match in a stack brings the others to it', async () => {
+  const ct = (name, stack) => item('container:' + name, name, stack ? { stack, stackName: stack } : {});
+  const t = boot({ cache: { items: [ct('db', 'x'), ct('db-two'), ct('x-old-db', 'x')], favorites: [] } });
+  t.w.omnisearch.open(); t.type('db');
+  eq(t.titles(), ['db', 'x-old-db', 'db-two'], 'one group, at the place of its best match');
 });
 
 const jumpBoot = (body, options = {}) => {

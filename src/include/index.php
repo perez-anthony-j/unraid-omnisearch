@@ -53,13 +53,14 @@ if (!in_array('vm', $unavailable, true)) require_once "$docroot/plugins/dynamix.
 
 $omniUrl = fn($page, $default) => omni_page_url($omniTree, $page, $default);
 $omniComposeUrl = omni_compose_url($site, $omniTree, 'omni_page_enabled');
-function omni_compose_index(DockerClient $docker): array {
-  $folders = omni_compose_folders(omni_compose_root(parse_plugin_cfg('compose.manager')));
-  return omni_compose_stacks($docker->getDockerJSON('/containers/json?all=1') ?: [], $folders);
+function omni_container_index(string $dockerUrl, string $composeUrl): array {
+  $docker = new DockerClient();
+  $raw = $docker->getDockerJSON('/containers/json?all=1') ?: []; // getDockerContainers() leaves out the labels.
+  $stacks = $composeUrl !== '' ? omni_compose_stacks($raw, omni_compose_folders(omni_compose_root(parse_plugin_cfg('compose.manager')))) : [];
+  return omni_containers($docker->getDockerContainers(), (new DockerTemplates())->getAllInfo(), $dockerUrl, $stacks, $composeUrl, omni_compose_projects($raw, $stacks));
 }
 $sources = [
-  'container' => fn() => omni_containers((new DockerClient())->getDockerContainers(), (new DockerTemplates())->getAllInfo(),
-    $omniUrl('Docker', '/Docker'), $omniComposeUrl !== '' ? omni_compose_index(new DockerClient()) : [], $omniComposeUrl),
+  'container' => fn() => omni_container_index($omniUrl('Docker', '/Docker'), $omniComposeUrl),
   'vm' => fn() => omni_vms(omni_vm_list($lv ?? throw new RuntimeException('libvirt is not loaded'), $domain_cfg ?? [], $_SERVER['HTTP_HOST'] ?? '', 'autov'),
     $omniUrl('VMs', '/VMs')),
   'share' => fn() => omni_shares(omni_state('shares'), $omniUrl('Shares', '/Shares')),

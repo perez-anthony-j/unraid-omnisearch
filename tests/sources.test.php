@@ -138,6 +138,12 @@ $comp = omni_containers([$ct('oauth'), $ct('plain')], ['oauth' => ['template' =>
 eq($ids($comp[0]), ['logs', 'start', 'editCompose', 'editEnv'], 'compose container actions: no edit, also with a template');
 eq($act($comp[0], 'editEnv')['url'], '/Docker/compose.manager#omni-compose&folder=oauth2-proxy&name=OAuth+%26+proxy&file=env', 'the link names the stack and the file');
 eq($ids(omni_containers([$ct('oauth')], [], '/Docker', $stacks)[0]), ['logs', 'start'], 'no Compose page: no compose edit');
+$labelled = fn($name, $project) => ['Names' => ["/$name"], 'Labels' => $project === null ? [] : ['com.docker.compose.project' => $project]];
+$projects = omni_compose_projects([$labelled('oauth', 'oauth2-proxy'), $labelled('dockge', 'nexus'), $labelled('plain', null)], $stacks);
+eq($projects, ['oauth' => ['stack' => 'oauth2-proxy', 'stackName' => 'OAuth & proxy'], 'dockge' => ['stack' => 'nexus', 'stackName' => 'nexus']],
+  'stack of a container: the name in Compose Manager, or the Compose project name');
+$grouped = omni_containers([$ct('oauth'), $ct('plain')], [], '/Docker', [], '', $projects);
+eq([$grouped[0]['stackName'], isset($grouped[1]['stack'])], ['OAuth & proxy', false], 'only containers of a stack have one');
 $cSite = ['Compose' => ['name' => 'Compose'], 'compose.manager' => ['name' => 'compose.manager']];
 $cTree = omni_page_tree(['Docker' => 'Tasks', 'Compose' => 'Tasks', 'compose.manager' => 'Docker']);
 $cUrl = fn(array $on) => omni_compose_url($cSite, $cTree, fn($p) => in_array($p['name'], $on, true));
