@@ -37,9 +37,11 @@ function omni_page_enabled(array $page): bool {
 }
 $omniTree = omni_page_tree(array_filter(array_map(fn($p) => omni_menu($p, 'get_ini_key', 'get_file_key'), $site), 'strlen'));
 
-// Translations.php picks language files from REQUEST_URI: every plugin's for the settings, plus every tab's for the page titles.
+// Translations.php picks language files from REQUEST_URI. The tabs are last: their texts replace those of the plugins.
 $omniTabs = array_keys(array_filter($omniTree, fn($n, $name) => $n['root'] === $name, ARRAY_FILTER_USE_BOTH));
-$_SERVER['REQUEST_URI'] = implode('/', array_map('strtolower', array_merge(array_map('basename', glob("$docroot/plugins/*", GLOB_ONLYDIR)), $omniTabs)));
+$omniTabFiles = array_map('strtolower', $omniTabs);
+$omniOtherFiles = array_diff(omni_language_files($docroot, (string)_var($display, 'locale')), $omniTabFiles);
+$_SERVER['REQUEST_URI'] = implode('/', array_merge($omniOtherFiles, $omniTabFiles));
 require_once "$docroot/webGui/include/Translations.php";
 
 $unavailable = array_keys(array_filter(OMNI_SERVICES, fn($pid) => !is_file($pid)));

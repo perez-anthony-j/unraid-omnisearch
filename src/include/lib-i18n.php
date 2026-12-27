@@ -19,6 +19,14 @@ function omni_install_language(string $docroot, string $locale, string $plugin =
   if (@copy($src, $dst)) @unlink("$docroot/languages/$locale/omnisearch.dot");
 }
 
+// A plugin's language file can have a different name than its folder. The files left out are not lists of texts for pages,
+// and Translations.php keeps a parsed copy of helptext.txt in a different format.
+function omni_language_files(string $docroot, string $locale): array {
+  if (!preg_match('/^[a-z]{2,3}_[A-Z]{2}$/', $locale)) return [];
+  $names = array_map(fn($file) => basename($file, '.txt'), glob("$docroot/languages/$locale/*.txt") ?: []);
+  return array_values(array_filter($names, fn($name) => !preg_match('/^(helptext|translations|javascript.*)$/', $name)));
+}
+
 function omni_translate_text(string $english): string {
   return function_exists('_') ? html_entity_decode(strip_tags(_($english)), ENT_QUOTES | ENT_HTML5) : $english;
 }

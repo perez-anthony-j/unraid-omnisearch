@@ -7,6 +7,7 @@ $english = array_merge(...array_values(array_diff_key($en, ['help' => 1])));
 file_put_contents("$dir/strings.json", json_encode($english));
 define('OMNI_STRINGS', "$dir/strings.json");
 require "$root/src/include/lib-sources.php";
+require "$root/src/include/lib-favorites.php";
 
 $pass = 0; $fail = 0;
 function ok(bool $cond, string $msg): void { global $pass, $fail; $cond ? $pass++ : $fail++; echo ($cond ? 'PASS ' : 'FAIL ') . "$msg\n"; }
@@ -66,16 +67,26 @@ _(Not used)_:
 _(Enable Docker)_:
 : <span>
 _(This is a sentence.)_
+_(Max)_ (_(limit)_ <?=$x?>):
+: <input>
+_(Count <?=$n?>)_:
+: <input>
+_(Size (in <?=$unit?>))_:
+: <input>
 PAGE;
+$text .= "\n_(Gr\xf6\xdfe)_:\n: <input>\n_(" . str_repeat('Long / ', 40) . ")_:\n: <input>";
 $setTree = omni_page_tree(['Settings' => 'Tasks', 'Other' => 'Settings', 'DockerSettings' => 'Other', 'Tab' => 'DockerSettings', 'Off' => 'Settings', 'UserEdit' => 'Settings']);
 $setSite = ['Other' => ['Title' => 'System', 'Type' => 'menu'], 'DockerSettings' => ['Title' => 'Docker', 'text' => $text],
   'Tab' => ['Title' => '_(Interface)_ eth0', 'text' => "_(MTU)_:\n: <input>"], 'Off' => ['Title' => 'Off', 'Cond' => 'false', 'text' => "_(Hidden)_:\n: x"],
   'UserEdit' => ['Title' => 'Edit User', 'text' => "_(Password)_:\n: x"], 'Template' => ['Title' => 'No menu', 'text' => "_(Lost)_:\n: x"]];
 $settings = omni_settings($setSite, $setTree, fn($p) => ($p['Cond'] ?? '') !== 'false');
-eq(array_column($settings, 'title'), ['Enable Docker', 'Docker Stop Timeout (seconds)', 'Included disk(s)', 'Read/Write mode', 'IPv4 network on interface', 'Temperature threshold', 'Theme', 'MTU'],
-  'names: once each, cut at PHP; no comments, sentences, disabled pages, or pages that need a parameter');
-eq([$settings[0]['subtitle'], $settings[7]['subtitle']], ['Docker', 'Docker › Interface eth0'], 'subtitle: the page, after its parent page but not after a menu');
+eq(array_column($settings, 'title'), ['Enable Docker', 'Docker Stop Timeout (seconds)', 'Included disk(s)', 'Read/Write mode', 'IPv4 network on interface', 'Temperature threshold', 'Theme', 'Max', 'Count', 'Size', 'Größe', trim(str_repeat('Long / ', 40)), 'MTU'],
+  'names: once each, cut at PHP without open brackets; Latin-1 text; no comments, sentences, disabled pages, or pages that need a parameter');
+eq([$settings[0]['subtitle'], end($settings)['subtitle']], ['Docker', 'Docker › Interface eth0'], 'subtitle: the page, after its parent page but not after a menu');
 eq([$settings[1]['id'], $settings[1]['url']], ['setting:DockerSettings:Docker Stop Timeout (seconds)', '/Settings/DockerSettings#omnisearch=Docker%20Stop%20Timeout%20%28seconds%29'], 'id and link');
+eq($settings[4]['url'], '/Settings/DockerSettings#omnisearch=IPv4%20network%20on%20interface*', 'the link says that the name is cut');
+eq(array_filter(array_column($settings, 'id'), fn($id) => !omni_fav_valid($id)), [], 'favorites accept every id, also of a long name with slashes');
+eq(array_unique(array_column($settings, 'page')), [0 => 'page:DockerSettings', 12 => 'page:Tab'], 'the page of each setting');
 eq($settings[3]['id'], 'setting:DockerSettings:Read-Write mode', 'no slash in the id: favorites do not accept it');
 eq($settings[6]['keywords'], 'dark light', 'keywords from a search comment');
 $all = array_merge($all, $settings);
