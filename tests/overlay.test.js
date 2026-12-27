@@ -15,12 +15,12 @@ const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: $
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-function boot({ cache, recent, cfg = {}, body = '', hash = '', picked = hash, globals = {} } = {}) {
+function boot({ cache, recent, cfg = {}, body = '', hash = '', picked = hash, pickedAgo = 0, globals = {} } = {}) {
   const dom = new JSDOM(`<!DOCTYPE html><body>${body}</body>`, { url: 'http://tower.local/Dashboard' + hash, runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   Object.assign(w, globals);
   if (cache) w.localStorage.setItem('omnisearch.index.v2', JSON.stringify(cache));
-  if (picked) w.sessionStorage.setItem('omnisearch.compose', picked);
+  if (picked) w.sessionStorage.setItem('omnisearch.pick', JSON.stringify({ hash: picked, time: Date.now() - pickedAgo }));
   if (recent) w.localStorage.setItem('omnisearch.recent', JSON.stringify(recent));
   w.requestIdleCallback = fn => w.setTimeout(fn, 0);
   w.eval(fs.readFileSync(JQ, 'utf8'));
@@ -700,6 +700,8 @@ test('a compose link that was not picked in the search box does nothing', async 
     await loaded(t);
     ok(!t.q('#omni-overlay'), 'no message');
   }
+  await loaded(boot({ hash: foreign, pickedAgo: 60000, globals }));
+  eq(calls, [], 'picked too long ago');
   const t = boot({ globals });
   await loaded(t);
   t.w.location.hash = foreign;
@@ -1022,8 +1024,8 @@ test('settings: every word must match, in any order', async () => {
   eq([search(items, 'dark'), search(items, 'language')], [['Theme'], ['Sprache']], 'keywords and the English name');
 });
 
-const jumpBoot = body => {
-  const t = boot({ body });
+const jumpBoot = (body, options = {}) => {
+  const t = boot({ body, ...options });
   t.scrolled = [];
   // jsdom has no layout: an element is visible if no parent has display: none.
   t.w.Element.prototype.getClientRects = function () { for (let e = this; e; e = e.parentElement) if (e.style.display === 'none') return []; return [{}]; };
@@ -1045,8 +1047,8 @@ const jumpBoot = body => {
     now = end;
   };
   t.timers = () => timers.length;
-  t.jump = async (hash, { own = false } = {}) => {
-    if (own) t.w.sessionStorage.setItem('omnisearch.jump', hash);
+  t.jump = async (hash, { own = true } = {}) => {
+    if (own) t.w.sessionStorage.setItem('omnisearch.pick', JSON.stringify({ hash, time: t.w.Date.now() }));
     t.w.location.hash = hash;
     t.wait(0); // jsdom sends hashchange from a timer of the window.
   };
@@ -1061,8 +1063,6 @@ test('jump: scrolls to the setting and marks it', async () => {
   eq([t.scrolled.length, t.w.location.hash], [1, ''], 'scrolled once; the hash is removed');
   await t.jump('#other');
   eq([t.scrolled.length, t.w.location.hash], [1, '#other'], 'a different hash is left alone');
-  await t.jump('#omnisearch=%E0%A4%A');
-  eq([t.scrolled.length, t.q('.omnisearch-notice').textContent], [1, T('jumpMissing', '%E0%A4%A')], 'a broken link says so');
   t.q('.omnisearch-jump').dispatchEvent(new t.w.Event('animationend'));
   eq(t.marked(), ['b'], 'the mark goes when its animation ends');
 });
@@ -1143,26 +1143,45 @@ test('jump: opens collapsed sections with the icons of the page', async () => {
 });
 
 test('jump: opens the keys, leaves an open section alone', async () => {
-  const t = vpnBoot({ block: '' }), own = { own: true };
-  await t.jump('#omnisearch=Peer%20private%20key', own);
+  const t = vpnBoot({ block: '' });
+  await t.jump('#omnisearch=Peer%20private%20key');
   t.wait(1400);
   eq([t.clicks, t.scrolled], [['key'], ['Peer private key:']], 'only the key icon of this tunnel');
-  await t.jump('#omnisearch=Peer%20private%20key', own);
+  await t.jump('#omnisearch=Peer%20private%20key');
   t.wait(400);
   eq([t.clicks.length, t.scrolled.length], [1, 2], 'a second jump does not close them');
-  await t.jump('#omnisearch=Local%20private%20key', own);
+  await t.jump('#omnisearch=Local%20private%20key');
   t.wait(2400);
   eq([t.clicks.length, t.q('.omnisearch-notice').textContent], [1, T('jumpHidden', 'Local private key')], 'an icon that is off is not used');
 });
 
 test('jump: a link from another site does not show the keys', async () => {
   const t = vpnBoot({ block: '' });
-  await t.jump('#omnisearch=Peer%20private%20key');
+  await t.jump('#omnisearch=Peer%20private%20key', { own: false });
   t.wait(2400);
   eq([t.clicks, t.shown('.key1')], [[], false], 'they stay closed');
+  await t.jump('#omnisearch=Your%20server%20has%20a%20virus', { own: false });
+  t.wait(2400);
+  eq(t.q('.omnisearch-notice'), null, 'and it cannot write a notice');
+  await t.jump('#omnisearch=Peer%20private%20key');
+  t.wait(1400);
+  t.w.document.querySelector('.key1').style.display = 'none';
+  await t.jump('#omnisearch=Peer%20private%20key', { own: false });
+  t.wait(2400);
+  eq([t.clicks, t.shown('.key1')], [['key'], false], 'also not after the same jump from the search box');
   const s = boot({ cache: { items: [setting('PID Limit', { url: '/Dashboard#omnisearch=PID%20Limit' })], favorites: [] } });
   s.w.omnisearch.open(); s.type('pid'); s.key('Enter');
-  eq(s.w.sessionStorage.getItem('omnisearch.jump'), '#omnisearch=PID%20Limit', 'a jump from the search box is known');
+  eq(s.w.sessionStorage.getItem('omnisearch.pick') && JSON.parse(s.w.sessionStorage.getItem('omnisearch.pick')).hash, '#omnisearch=PID%20Limit', 'a jump from the search box is known');
+});
+
+test('jump: at page load', async () => {
+  const load = async options => { const t = jumpBoot('<dl><dt>Port:</dt></dl>', options); await new Promise(r => t.w.addEventListener('load', r)); t.wait(2400); return t; };
+  const t = await load({ hash: '#omnisearch=Port' });
+  eq([t.scrolled, t.w.location.hash], [['Port:'], ''], 'goes to the setting');
+  const notice = async options => { const t = await load({ hash: '#omnisearch=Gone', ...options }); return !!t.q('.omnisearch-notice'); };
+  eq([await notice({}), await notice({ pickedAgo: 60000 }), await notice({ picked: '#omnisearch=Port' })], [true, false, false], 'own: only the same link, picked a short time ago');
+  const other = await load({ picked: '#omnisearch=Gone' });
+  eq(other.w.sessionStorage.getItem('omnisearch.pick'), null, 'each page load removes the pick');
 });
 
 test('jump: opens nothing if the setting stays hidden', async () => {
@@ -1203,6 +1222,14 @@ test('jump: a new jump stops the one before it', async () => {
   await t.jump('#omnisearch=Port');
   t.wait(5000);
   eq([t.scrolled, t.q('.omnisearch-notice'), t.timers()], [['Port:'], null, 0], 'no late notice');
+});
+
+test('jump: a broken link stops the one before it', async () => {
+  const t = jumpBoot('<dl></dl>');
+  await t.jump('#omnisearch=Gone');
+  await t.jump('#omnisearch=%E0%A4%A');
+  t.wait(5000);
+  eq([t.scrolled, t.q('.omnisearch-notice'), t.timers()], [[], null, 0], 'no late notice');
 });
 
 test('jump: does not wait for an animation that never ends', async () => {

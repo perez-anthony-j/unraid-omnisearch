@@ -94,6 +94,11 @@ eq($byTitle['Größe']['url'], '/Settings/DockerSettings#omnisearch=' . rawurlen
 $same = fn($text) => array_column(omni_settings(['Tab' => ['Title' => 'T', 'text' => $text]], $setTree, fn() => true), 'url');
 eq([$same("_(Count <?=\$n?>)_:\n: x\n_(Count)_:\n: x"), $same("_(Count)_:\n: x\n_(Count <?=\$n?>)_:\n: x")],
    [['/Settings/Tab#omnisearch=Count'], ['/Settings/Tab#omnisearch=Count']], 'a full name goes before the same name cut at PHP');
+$names = fn($text) => array_column(omni_settings(['Tab' => ['Title' => 'T', 'text' => $text]], $setTree, fn() => true), 'title');
+eq($names("_(R&amp;D)_:\n: x\n_(Use <b>SSL</b>)_:\n: x\n_(Two   wide\tgaps)_:\n: x\n \t_(Indented)_:\n: x\n_(<br>)_:\n: x\n_(2 * 3)_:\n: x"),
+  ['R&D', 'Use SSL', 'Two wide gaps', 'Indented', '2 * 3'], 'names are the text on the page; one without text is left out');
+eq(omni_english_text('**Bold** and *italic*, 2 * 3'), 'Bold and italic, 2 * 3', 'no marks for bold and italic');
+eq(omni_settings(['B' => ['Title' => 'B', 'text' => "_(Port)_:\n: x"]], ['B' => ['url' => '/x/B', 'root' => 'x', 'parent' => 'Buttons']], fn() => true), [], 'no settings of a page that the search does not list');
 $all = array_merge($all, $settings);
 
 echo "# containers\n";
