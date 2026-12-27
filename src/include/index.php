@@ -29,16 +29,22 @@ foreach (glob("$docroot/plugins/*", GLOB_ONLYDIR) as $omniPlugin)
 
 // page_enabled() reports a Cond that fails to evaluate only by echoing a <script>.
 function omni_page_enabled(array $page): bool {
+  static $enabled = [];
+  if (isset($enabled[$page['name']])) return $enabled[$page['name']];
   ob_start();
-  try { return page_enabled($page); }
+  try { return $enabled[$page['name']] = (bool)page_enabled($page); }
   finally { if (($out = trim(strip_tags(ob_get_clean()))) !== '') error_log("omnisearch: the Cond of {$page['name']} failed: $out"); }
 }
 $omniTree = omni_page_tree(array_filter(array_map(fn($p) => omni_menu($p, 'get_ini_key', 'get_file_key'), $site), 'strlen'));
 
-// Translations.php picks language files from REQUEST_URI: ours, plus every tab's for the page titles.
-$omniTabs = array_keys(array_filter($omniTree, fn($n, $name) => $n['root'] === $name, ARRAY_FILTER_USE_BOTH));
-$_SERVER['REQUEST_URI'] = implode('/', array_map('strtolower', array_merge(['omnisearch'], $omniTabs)));
+// Translations.php takes the locale from the session, which can be older than the saved one, and the files from REQUEST_URI.
+$_SERVER['REQUEST_URI'] = '';
 require_once "$docroot/webGui/include/Translations.php";
+$omniGlobalTexts = $language;
+// The tabs are last: their texts replace those of the plugins.
+$omniTabs = array_map('strtolower', array_keys(array_filter($omniTree, fn($n, $name) => $n['root'] === $name, ARRAY_FILTER_USE_BOTH)));
+$omniFiles = omni_language_files($docroot, $locale);
+foreach (array_merge(array_diff($omniFiles, $omniTabs), array_intersect($omniTabs, $omniFiles)) as $omniFile) parse_plugin($omniFile);
 
 $unavailable = array_keys(array_filter(OMNI_SERVICES, fn($pid) => !is_file($pid)));
 // At file scope because they define globals ($dockerManPaths, $lv, $domain_cfg, ...) their functions use.
@@ -60,6 +66,7 @@ $sources = [
   'disk' => fn() => omni_disks(omni_state('disks'), $pools, $omniUrl('Main', '/Main'), isset($site['Boot']) ? 'Boot' : 'Flash'),
   'user' => fn() => omni_users(omni_state('users'), $omniUrl('Users', '/Users')),
   'page' => fn() => omni_pages($site, $omniTree, 'omni_page_enabled', $docroot),
+  'setting' => fn() => omni_settings($site, $omniTree, 'omni_page_enabled', $omniFiles ? fn($url, $build) => omni_in_language_of($url, $omniGlobalTexts, $build) : null),
 ];
 $items = []; $failed = [];
 foreach ($sources as $type => $source) {

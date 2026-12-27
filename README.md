@@ -50,7 +50,11 @@ Omnisearch finds:
 | User shares | Open (share settings), Browse |
 | Array disks, pools and the boot device | Open (device page), Browse |
 | Users | Open (Edit User) |
+| Settings on the webGui pages | Open: goes to the setting on its page and marks it. Opens the tab and the collapsed sections (VPN Manager) that contain it. If the page hides the setting for a different reason (for example, an advanced view is off), a notice says so and the visible setting above it is marked. |
 | webGui pages | Open. A page that Unraid hides from its menu (for example the VM pages when VMs are off) is not found. |
+
+Settings of the same page are together in the results, below the page. The search also uses the page name:
+"vpn address" finds the address settings on the VPN Manager pages.
 
 Before Omnisearch stops a container or a VM, its row turns into a question. Push Enter to continue, or Esc to cancel.
 
@@ -135,7 +139,8 @@ install-local.sh         builds and installs the plugin properly from the local 
 ## Developing
 
 `dev-sync.sh`, `build.sh` and the tests need Node 18 or later on the machine that runs them
-(on the Unraid server too, for `dev-sync.sh`). The tests also need PHP 8.
+(on the Unraid server too, for `dev-sync.sh`). The tests also need PHP 8 with the
+`mbstring` extension (a separate package on Debian and Ubuntu; Unraid has it).
 
 ```bash
 ./dev-sync.sh            # copy into /usr/local/emhttp/plugins/omnisearch, then reload the browser
@@ -235,7 +240,7 @@ shows only image URLs and plain icon classes as icons, and opens only the Docker
 - Compose Manager has no link to its editor. Edit YAML and Edit ENV open its page with the stack in the URL hash, and
   `openComposeEditor()` calls Compose Manager's functions: `openEditorModalByProject()` (Compose Manager Plus), or
   `editComposeFile()` and `editEnv()` (the original). It opens only a link that was picked in the search box
-  (`sessionStorage` remembers it), because any site can link to that hash. A Compose Manager update can break this.
+  (`sessionStorage` remembers it for one page load, 10 seconds at most), because any site can link to that hash. A Compose Manager update can break this.
   Omnisearch shows a message when the function is missing or, in the original, when the stack is not on the page. It
   cannot detect other failures: the functions do not report them.
 - `DockerTemplates::getAllInfo()` resolves WebUI URLs (`[IP]`, `[PORT:x]`) and icons like the Docker tab.
@@ -256,6 +261,7 @@ Omnisearch is ready for translation; it ships in English only.
   When that language pack is installed, Omnisearch copies its file there on page load and deletes Unraid's
   cached copy (`omnisearch.dot`) after an update. It never creates the folder.
 - Page titles use the language files of their tab, as in Unraid's menus. A translated page is also found by its English name.
+  Setting names use the language files that their own page uses.
 
 ## Releasing
 
@@ -293,8 +299,7 @@ Do not rename or transfer the repository after it is listed.
 
 ## Roadmap
 
-- Sources: plugins, FolderView folders, individual settings fields
-  (Unraid's GUI Search parses these from `.page` files: see `dynamix.gui.search/include/exec.php`).
+- Sources: plugins, FolderView folders.
 - Cache the page list (it only changes when plugins are installed or updated).
 
 ## License

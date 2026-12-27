@@ -7,6 +7,7 @@ $english = array_merge(...array_values(array_diff_key($en, ['help' => 1])));
 file_put_contents("$dir/strings.json", json_encode($english));
 define('OMNI_STRINGS', "$dir/strings.json");
 require "$root/src/include/lib-sources.php";
+require "$root/src/include/lib-favorites.php";
 
 $pass = 0; $fail = 0;
 function ok(bool $cond, string $msg): void { global $pass, $fail; $cond ? $pass++ : $fail++; echo ($cond ? 'PASS ' : 'FAIL ') . "$msg\n"; }
@@ -40,6 +41,65 @@ $ini = fn($key, $default) => $key === "\$display['users']" ? 'UserPreferences' :
 $file = fn($file, $default) => explode('=', $default)[1];
 eq(array_map(fn($m) => omni_menu(['Menu' => $m], $ini, $file), ["Settings:3", "\$display['users'] Tasks:3", "\$display['other'] Tasks:3", '/boot/x.cfg key=Tools', '', 'A B']),
    ['Settings', 'UserPreferences', 'Tasks', 'Tools', '', 'A'], 'Menu=: a plain menu, a $ key or its default, an ini file key, none, the first of two');
+
+echo "# settings\n";
+$text = <<<'PAGE'
+_(Enable Docker)_:
+: <select>
+_(Docker Stop Timeout)_ (_(seconds)_):
+: <input>
+_(Included disk(s))_:
+: <input>
+_(Read/Write mode)_:
+: <input>
+_(IPv4 network on interface)_ <?=$network?> (_(optional)_):
+: <input>
+_(Temperature threshold)_ (&deg;<?=_var($display, 'unit', 'C')?>):
+: <input>
+_(Theme)_: <!--search:dark|light-->
+: <select>
+_(Secret)_: <!-- do not index -->
+: <input>
+<!--
+_(Not used)_:
+: <input>
+-->
+_(Enable Docker)_:
+: <span>
+_(This is a sentence.)_
+_(Max)_ (_(limit)_ <?=$x?>):
+: <input>
+_(Count <?=$n?>)_:
+: <input>
+_(Size (in <?=$unit?>))_:
+: <input>
+PAGE;
+$text .= "\n_(Gr\xf6\xdfe)_:\n: <input>\n_(" . str_repeat('Long / ', 40) . ")_:\n: <input>";
+$setTree = omni_page_tree(['Settings' => 'Tasks', 'Other' => 'Settings', 'DockerSettings' => 'Other', 'Tab' => 'DockerSettings', 'Off' => 'Settings', 'UserEdit' => 'Settings']);
+$setSite = ['Other' => ['Title' => 'System', 'Type' => 'menu'], 'DockerSettings' => ['Title' => 'Docker', 'text' => $text],
+  'Tab' => ['Title' => '_(Interface)_ eth0', 'text' => "_(MTU)_:\n: <input>"], 'Off' => ['Title' => 'Off', 'Cond' => 'false', 'text' => "_(Hidden)_:\n: x"],
+  'UserEdit' => ['Title' => 'Edit User', 'text' => "_(Password)_:\n: x"], 'Template' => ['Title' => 'No menu', 'text' => "_(Lost)_:\n: x"]];
+$settings = omni_settings($setSite, $setTree, fn($p) => ($p['Cond'] ?? '') !== 'false');
+eq(array_column($settings, 'title'), ['Enable Docker', 'Docker Stop Timeout (seconds)', 'Included disk(s)', 'Read/Write mode', 'Theme', 'Größe', trim(str_repeat('Long / ', 40)), 'IPv4 network on interface', 'Temperature threshold', 'Max', 'Count', 'Size', 'MTU'],
+  'names: once each, cut at PHP without open brackets; Latin-1 text; no comments, sentences, disabled pages, or pages that need a parameter');
+eq([$settings[0]['subtitle'], end($settings)['subtitle']], ['Docker', 'Docker › Interface eth0'], 'subtitle: the page, after its parent page but not after a menu');
+eq([$settings[1]['id'], $settings[1]['url']], ['setting:DockerSettings:Docker Stop Timeout (seconds)', '/Settings/DockerSettings#omnisearch=Docker%20Stop%20Timeout%20%28seconds%29'], 'id and link');
+$byTitle = array_column($settings, null, 'title');
+eq($byTitle['IPv4 network on interface']['url'], '/Settings/DockerSettings#omnisearch=IPv4%20network%20on%20interface*', 'the link says that the name is cut');
+eq(array_filter(array_column($settings, 'id'), fn($id) => !omni_fav_valid($id)), [], 'favorites accept every id, also of a long name with slashes');
+eq(array_unique(array_column($settings, 'page')), [0 => 'page:DockerSettings', 12 => 'page:Tab'], 'the page of each setting');
+eq($settings[3]['id'], 'setting:DockerSettings:Read-Write mode', 'no slash in the id: favorites do not accept it');
+eq($byTitle['Theme']['keywords'], 'dark light', 'keywords from a search comment');
+eq($byTitle['Größe']['url'], '/Settings/DockerSettings#omnisearch=' . rawurlencode('Größe') . '|' . rawurlencode("Gr\u{FFFD}\u{FFFD}e"), 'Latin-1: the link also has the text that a browser shows');
+$same = fn($text) => array_column(omni_settings(['Tab' => ['Title' => 'T', 'text' => $text]], $setTree, fn() => true), 'url');
+eq([$same("_(Count <?=\$n?>)_:\n: x\n_(Count)_:\n: x"), $same("_(Count)_:\n: x\n_(Count <?=\$n?>)_:\n: x")],
+   [['/Settings/Tab#omnisearch=Count'], ['/Settings/Tab#omnisearch=Count']], 'a full name goes before the same name cut at PHP');
+$names = fn($text) => array_column(omni_settings(['Tab' => ['Title' => 'T', 'text' => $text]], $setTree, fn() => true), 'title');
+eq($names("_(R&amp;D)_:\n: x\n_(Use <b>SSL</b>)_:\n: x\n_(Two   wide\tgaps)_:\n: x\n \t_(Indented)_:\n: x\n_(<br>)_:\n: x\n_(2 * 3)_:\n: x"),
+  ['R&D', 'Use SSL', 'Two wide gaps', 'Indented', '2 * 3'], 'names are the text on the page; one without text is left out');
+eq(omni_english_text('**Bold** and *italic*, 2 * 3'), 'Bold and italic, 2 * 3', 'no marks for bold and italic');
+eq(omni_settings(['B' => ['Title' => 'B', 'text' => "_(Port)_:\n: x"]], ['B' => ['url' => '/x/B', 'root' => 'x', 'parent' => 'Buttons']], fn() => true), [], 'no settings of a page that the search does not list');
+$all = array_merge($all, $settings);
 
 echo "# containers\n";
 $cts = omni_containers(
