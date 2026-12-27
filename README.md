@@ -50,7 +50,11 @@ Omnisearch finds:
 | User shares | Open (share settings), Browse |
 | Array disks, pools and the boot device | Open (device page), Browse |
 | Users | Open (Edit User) |
+| Settings on the webGui pages | Open: goes to the setting on its page and marks it. Opens the tab and the collapsed sections (VPN Manager) that contain it. If the page hides the setting for a different reason (for example, an advanced view is off), a notice says so and the visible setting above it is marked. |
 | webGui pages | Open. A page that Unraid hides from its menu (for example the VM pages when VMs are off) is not found. |
+
+Settings of the same page are together in the results, below the page. The search also uses the page name:
+"vpn address" finds the address settings on the VPN Manager pages.
 
 Before Omnisearch stops a container or a VM, its row turns into a question. Push Enter to continue, or Esc to cancel.
 
@@ -287,8 +291,7 @@ Do not rename or transfer the repository after it is listed.
 
 ## Roadmap
 
-- Sources: plugins, FolderView folders, individual settings fields
-  (Unraid's GUI Search parses these from `.page` files: see `dynamix.gui.search/include/exec.php`).
+- Sources: plugins, FolderView folders.
 - Cache the page list (it only changes when plugins are installed or updated).
 
 ## License

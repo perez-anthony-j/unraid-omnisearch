@@ -41,6 +41,45 @@ $file = fn($file, $default) => explode('=', $default)[1];
 eq(array_map(fn($m) => omni_menu(['Menu' => $m], $ini, $file), ["Settings:3", "\$display['users'] Tasks:3", "\$display['other'] Tasks:3", '/boot/x.cfg key=Tools', '', 'A B']),
    ['Settings', 'UserPreferences', 'Tasks', 'Tools', '', 'A'], 'Menu=: a plain menu, a $ key or its default, an ini file key, none, the first of two');
 
+echo "# settings\n";
+$text = <<<'PAGE'
+_(Enable Docker)_:
+: <select>
+_(Docker Stop Timeout)_ (_(seconds)_):
+: <input>
+_(Included disk(s))_:
+: <input>
+_(Read/Write mode)_:
+: <input>
+_(IPv4 network on interface)_ <?=$network?> (_(optional)_):
+: <input>
+_(Temperature threshold)_ (&deg;<?=_var($display, 'unit', 'C')?>):
+: <input>
+_(Theme)_: <!--search:dark|light-->
+: <select>
+_(Secret)_: <!-- do not index -->
+: <input>
+<!--
+_(Not used)_:
+: <input>
+-->
+_(Enable Docker)_:
+: <span>
+_(This is a sentence.)_
+PAGE;
+$setTree = omni_page_tree(['Settings' => 'Tasks', 'Other' => 'Settings', 'DockerSettings' => 'Other', 'Tab' => 'DockerSettings', 'Off' => 'Settings', 'UserEdit' => 'Settings']);
+$setSite = ['Other' => ['Title' => 'System', 'Type' => 'menu'], 'DockerSettings' => ['Title' => 'Docker', 'text' => $text],
+  'Tab' => ['Title' => '_(Interface)_ eth0', 'text' => "_(MTU)_:\n: <input>"], 'Off' => ['Title' => 'Off', 'Cond' => 'false', 'text' => "_(Hidden)_:\n: x"],
+  'UserEdit' => ['Title' => 'Edit User', 'text' => "_(Password)_:\n: x"], 'Template' => ['Title' => 'No menu', 'text' => "_(Lost)_:\n: x"]];
+$settings = omni_settings($setSite, $setTree, fn($p) => ($p['Cond'] ?? '') !== 'false');
+eq(array_column($settings, 'title'), ['Enable Docker', 'Docker Stop Timeout (seconds)', 'Included disk(s)', 'Read/Write mode', 'IPv4 network on interface', 'Temperature threshold', 'Theme', 'MTU'],
+  'names: once each, cut at PHP; no comments, sentences, disabled pages, or pages that need a parameter');
+eq([$settings[0]['subtitle'], $settings[7]['subtitle']], ['Docker', 'Docker › Interface eth0'], 'subtitle: the page, after its parent page but not after a menu');
+eq([$settings[1]['id'], $settings[1]['url']], ['setting:DockerSettings:Docker Stop Timeout (seconds)', '/Settings/DockerSettings#omnisearch=Docker%20Stop%20Timeout%20%28seconds%29'], 'id and link');
+eq($settings[3]['id'], 'setting:DockerSettings:Read-Write mode', 'no slash in the id: favorites do not accept it');
+eq($settings[6]['keywords'], 'dark light', 'keywords from a search comment');
+$all = array_merge($all, $settings);
+
 echo "# containers\n";
 $cts = omni_containers(
   [['Name' => 'plex', 'Running' => true, 'Image' => 'plexinc/pms', 'Id' => 'abc'], ['Name' => 'old', 'Running' => false, 'Image' => 'x', 'Id' => 'def']],

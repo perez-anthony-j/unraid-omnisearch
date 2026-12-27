@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const cfg = window.omnisearchConfig || {};
-  const MAX_RESULTS = 12;
+  const MAX_RESULTS = 12, MAX_SETTINGS = 5;
   const DOCKER_EVENTS = '/plugins/dynamix.docker.manager/include/Events.php';
   const VM_AJAX = '/plugins/dynamix.vm.manager/include/VMajax.php';
   const SETTINGS_URL = '/Settings/Omnisearch';
@@ -131,16 +131,26 @@
     }
     return s;
   }
-  const TYPE_BOOST = { container: 50, vm: 50, share: 30, disk: 30, user: 20 };
+  // Settings are many and their names are long: every word must be in the text, and one of them in the name.
+  function settingScore(query, it) {
+    const whole = Math.max(...[it.title, it.en || ''].map(name => name.toLowerCase().includes(query.toLowerCase()) ? score(query, name) : 0));
+    if (whole) return whole;
+    const words = query.toLowerCase().split(/\s+/);
+    const name = [it.title, it.en, it.keywords].join(' ').toLowerCase(), all = name + ' ' + (it.subtitle || '').toLowerCase();
+    return words.every(w => all.includes(w)) && words.some(w => name.includes(w)) ? 500 : 0;
+  }
+  const itemScore = (query, it) => it.type === 'setting' ? settingScore(query, it)
+    : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5);
+  const TYPE_BOOST = { container: 50, vm: 50, share: 30, disk: 30, user: 20, setting: -250 };
   function search(query) {
     query = query.trim();
     if (!query) return [];
-    return items
-      .map(it => ({ it, s: Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5) }))
-      .filter(r => r.s > 0)
+    const found = items.map(it => ({ it, s: itemScore(query, it) })).filter(r => r.s > 0)
       .sort((a, b) => (b.s + (TYPE_BOOST[b.it.type] || 0)) - (a.s + (TYPE_BOOST[a.it.type] || 0)))
-      .slice(0, MAX_RESULTS)
       .map(r => r.it);
+    const others = found.filter(it => it.type !== 'setting').length;
+    let settingsLeft = Math.max(MAX_SETTINGS, MAX_RESULTS - others);
+    return found.filter(it => it.type !== 'setting' || settingsLeft-- > 0).slice(0, MAX_RESULTS);
   }
 
   const isFav = id => favorites.includes(id);
@@ -346,6 +356,19 @@
     return LIST_ORDER.map(name => byList[name]).filter(Boolean);
   }
 
+  // Puts the settings of a page together: below the page's own row if it ranks higher, else below its name.
+  function searchGroups(found) {
+    const groups = [], byPage = {};
+    found.forEach(it => {
+      const page = it.type === 'setting' ? 'page:' + it.id.split(':')[1] : it.id;
+      if (it.type === 'setting' && byPage[page]) { byPage[page].items.push(it); return; }
+      const group = { head: it.type === 'setting' ? heading(it.subtitle).addClass('omni-page-head') : null, items: [it], nested: true };
+      groups.push(group);
+      if (!byPage[page]) byPage[page] = group;
+    });
+    return groups;
+  }
+
   function askRow(it, i) {
     const { a, phase } = asking, question = t(a.confirm, it.title);
     const hasDetail = Boolean(STRINGS[a.confirm + 'Detail']), detail = hasDetail ? t(a.confirm + 'Detail', it.title) : t('confirmHint');
@@ -363,11 +386,11 @@
     return $li.on('mousedown', e => e.preventDefault());
   }
 
-  function row(it, i) {
+  function row(it, i, nested) {
     if (asking && asking.it.id === it.id) return askRow(it, i);
     const acts = resultActs[i], fav = isFav(it.id);
     const $li = $('<li class="omni-item" role="option">').toggleClass('omni-selected', i === selected)
-      .toggleClass('omni-missing', it.type === 'missing');
+      .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(nested));
     const $icon = $('<span class="omni-icon">');
     const iconClass = safeIconClass(it.icon), image = !iconClass && safeImage(it.icon);
     if (iconClass) $icon.append($('<i>').addClass(iconClass.startsWith('fa-') ? 'fa ' + iconClass : iconClass));
@@ -375,7 +398,7 @@
     const $text = $('<span class="omni-text">').append($('<span class="omni-title">').text(it.title));
     const showActs = i === selected && acts.length > 1;
     if (showActs) $li.attr('title', it.subtitle || '');
-    else $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
+    else if (!nested) $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
     $li.append($icon, $text);
     if (it.state) $li.append($('<span class="omni-state">').addClass('omni-state-' + it.state).text(t(it.state)));
     if (SHOW_FAV) $('<button type="button" class="omni-star">').toggleClass('omni-star-on', fav)
@@ -404,7 +427,7 @@
 
   function render(query) {
     const empty = !query.trim();
-    const groups = empty ? emptyGroups() : [{ head: null, items: search(query) }];
+    const groups = empty ? emptyGroups() : searchGroups(search(query));
     results = [].concat(...groups.map(g => g.items));
     resultActs = results.map(actionsFor);
     if (asking && !results.some((r, i) => r.id === asking.it.id && resultActs[i].some(x => x.id === asking.a.id))) asking = null;
@@ -415,7 +438,7 @@
     let n = 0;
     groups.forEach(g => {
       if (g.head && g.items.length) $list.append(g.head);
-      g.items.forEach(it => $list.append(row(it, n++)));
+      g.items.forEach(it => $list.append(row(it, n++, g.nested && it.type === 'setting')));
     });
     const active = $list.find('.omni-action.omni-active')[0];
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -509,6 +532,93 @@
     [$up[0], $down[0]].forEach(el => observer.observe(el, { attributes: true, attributeFilter: ['style', 'class'] }));
   }
   if (cfg.touchButton) $(addTouchButton);
+
+  // A setting's link ends in #omnisearch=<name>, or <name>|<English name>: a page can lack the translation.
+  const JUMP_WAIT_MS = 2000, JUMP_RETRY_MS = 200, JUMP_MARK_MS = 3000, NOTICE_MS = 12000;
+  const labelText = text => text.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '').toLowerCase();
+  function findLabels(names) {
+    const labels = [...document.querySelectorAll('dt')].map(el => ({ el, text: labelText(el.textContent) }));
+    const exact = labels.filter(l => names.includes(l.text));
+    return (exact.length ? exact : labels.filter(l => names.some(name => l.text.startsWith(name)))).map(l => l.el);
+  }
+  // Unraid 7.0 and 7.1 make tabs from radio buttons.
+  function closedTab(el) {
+    const panel = el.closest('[role="tabpanel"]');
+    const tab = panel && document.getElementById(panel.getAttribute('aria-labelledby'));
+    if (tab) return tab.getAttribute('aria-selected') === 'true' ? null : tab;
+    const radio = el.closest('.tab') && el.closest('.tab').querySelector('input[type="radio"]');
+    return radio && !radio.checked ? radio : null;
+  }
+  // The arrow or key icon that opens a collapsed section, as on the VPN Manager page. A click keeps the icon correct.
+  function sectionIcon(section) {
+    const area = section.closest('form') || document;
+    return [...document.querySelectorAll('i.fa-chevron-down[onclick], i.fa-key[onclick]:not(.key-off)')].find(icon =>
+      (section.id && icon.id === section.id) ||
+      (area.contains(icon) && [...section.classList].some(name => icon.getAttribute('onclick').includes(`'div.${name}'`))));
+  }
+  // The icons that make a setting visible, from the outside in; none if something else also hides it.
+  function closedSections(el) {
+    const icons = [];
+    for (let e = el; e && e !== document.body; e = e.parentElement) {
+      if (getComputedStyle(e).display !== 'none') continue;
+      const icon = sectionIcon(e);
+      if (!icon) return [];
+      icons.unshift(icon);
+    }
+    return icons;
+  }
+  function markSetting(el) {
+    el.scrollIntoView({ block: 'center' });
+    const $mark = $(el).add($(el).next('dd')).addClass('omnisearch-jump');
+    setTimeout(() => $mark.removeClass('omnisearch-jump'), JUMP_MARK_MS);
+  }
+  function showNotice(text) {
+    $('.omnisearch-notice').remove();
+    const $notice = $('<div class="omnisearch-notice" role="status">').text(text).on('click', () => $notice.remove()).appendTo('body');
+    setTimeout(() => $notice.remove(), NOTICE_MS);
+  }
+  // The search list comes from the page files: it has settings that the page hides or leaves out at this time.
+  function explainNoJump(name, labels) {
+    if (!labels.length) return showNotice(t('jumpMissing', name));
+    const above = [...document.querySelectorAll('dt')].filter(el => labelText(el.textContent) && $(el).is(':visible') &&
+      (el.compareDocumentPosition(labels[0]) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
+    if (!above) return showNotice(t('jumpHidden', name));
+    markSetting(above);
+    showNotice(t('jumpHiddenBelow', name, above.textContent.replace(/\s+/g, ' ').trim().replace(/\s*:$/, '')));
+  }
+  function jumpToSetting() {
+    const link = /^#omnisearch=(.+)$/.exec(location.hash);
+    if (!link) return;
+    // Without the hash, a reload does not jump again and the same link operates a second time.
+    history.replaceState(history.state, '', location.pathname + location.search);
+    let title, names;
+    try {
+      const parts = link[1].split('|').map(decodeURIComponent);
+      title = parts[0]; names = parts.map(labelText).filter(Boolean);
+    } catch (e) { return; }
+    $('.omnisearch-notice').remove();
+    const until = Date.now() + JUMP_WAIT_MS;
+    let tabOpened = false, sectionsOpened = false, pageReady = false;
+    // The page's own scripts can show the setting some time after the page loads.
+    (function look() {
+      const labels = findLabels(names), visible = () => labels.find(el => $(el).is(':visible'));
+      const tab = !visible() && !tabOpened && labels.map(closedTab).find(Boolean);
+      if (tab) { tabOpened = true; tab.click(); }
+      // Not on the first look: the page's own scripts set its sections after this one runs.
+      if (pageReady && !sectionsOpened && !visible()) {
+        const icons = labels.map(closedSections).find(list => list.length) || [];
+        sectionsOpened = icons.length > 0;
+        icons.forEach(icon => icon.click());
+      }
+      pageReady = true;
+      const el = visible();
+      if (el && !$(el).parents().is(':animated')) markSetting(el);
+      else if (el || Date.now() < until) setTimeout(look, JUMP_RETRY_MS);
+      else explainNoJump(title, labels);
+    })();
+  }
+  $(jumpToSetting);
+  window.addEventListener('hashchange', jumpToSetting);
 
   window.omnisearch = { open, close, reload: () => loadIndex().then(() => rerender()), parseHotkey, hotkeyFromEvent, formatHotkey, isMac: IS_MAC };
 })();

@@ -877,6 +877,175 @@ test('mobile search button: off, and without the Unraid arrows', async () => {
   eq([Boolean(off.q('.omnisearch-touch')), Boolean(alone.q('.omnisearch-touch'))], [false, true], 'off, alone');
 });
 
+const setting = (title, extra = {}) => item('setting:Docker:' + title, title, Object.assign({ subtitle: 'Docker', url: '/Settings/Docker#omnisearch=' + encodeURIComponent(title) }, extra));
+const search = (items, query) => { const t = boot({ cache: { items, favorites: [] } }); t.w.omnisearch.open(); t.type(query); return t.titles(); };
+
+test('settings: below the other results, with a limit', async () => {
+  const many = [...Array(8)].map((x, i) => setting('Docker option ' + i));
+  eq(search([...many, item('page:Docker', 'Docker')], 'docker').slice(0, 2), ['Docker', 'Docker option 0'], 'the page is first');
+  const pages = [...Array(9)].map((x, i) => item('page:p' + i, 'Docker page ' + i));
+  const found = search([...many, ...pages], 'docker');
+  eq([found.length, found.filter(n => n.includes('option')).length], [12, 3], 'nine pages, then settings');
+  const loose = [...Array(9)].map((x, i) => item('page:p' + i, 'dxoxcxkxexr ' + i));
+  eq(search([...many, ...loose], 'docker').filter(n => n.includes('option')).length, 5, 'never more than five while others fill the list');
+  eq(search(many, 'docker').length, 8, 'no limit when there is room');
+});
+
+test('settings: grouped by page', async () => {
+  const wg = (title, page = 'WG0', subtitle = 'VPN Manager › Tunnel wg0') => item(`setting:${page}:${title}`, title, { subtitle });
+  const items = [wg('Peer address'), wg('IP address', 'Eth0', 'Interface eth0'), wg('Local tunnel address'), item('page:Address', 'Address book')];
+  const t = boot({ cache: { items, favorites: [] } });
+  const lines = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-results > li')].map(li =>
+    li.classList.contains('omni-section') ? '# ' + li.textContent : (li.classList.contains('omni-nested') ? '- ' : '') + li.querySelector('.omni-title').textContent);
+  t.w.omnisearch.open();
+  t.type('address');
+  eq(lines(), ['Address book', '# Interface eth0', '- IP address', '# VPN Manager › Tunnel wg0', '- Peer address', '- Local tunnel address'], 'one heading for each page');
+  t.type('vpn address');
+  eq([lines()[0], t.selected()], ['# VPN Manager › Tunnel wg0', 'Peer address'], 'the page name matches too; Enter opens a setting, not the heading');
+  t.key('ArrowDown');
+  eq(t.selected(), 'Local tunnel address', 'the arrows follow the order on the screen');
+  const d = boot({ cache: { items: [setting('Docker PID Limit'), item('container:d', 'docker-proxy'), item('page:Docker', 'Docker')], favorites: [] } });
+  d.w.omnisearch.open(); d.type('docker');
+  eq(d.titles(), ['docker-proxy', 'Docker', 'Docker PID Limit'], 'below the row of the page');
+  ok(!d.q('.omni-page-head') && !d.q('.omni-nested .omni-sub'), 'no heading and no second page name');
+});
+
+test('settings: every word must match, in any order', async () => {
+  const items = [setting('Docker PID Limit'), setting('Stop Timeout'), setting('Theme', { subtitle: 'Display', keywords: 'dark light' }), setting('Sprache', { en: 'Language', subtitle: 'Anzeige' })];
+  eq(search(items, 'limit pid'), ['Docker PID Limit'], 'words in a different order');
+  eq(search(items, 'docker timeout'), ['Stop Timeout'], 'one word from the page name');
+  eq(search(items, 'docker'), ['Docker PID Limit'], 'the page name alone does not match');
+  eq(search(items, 'dpl'), [], 'no loose match');
+  eq([search(items, 'dark'), search(items, 'language')], [['Theme'], ['Sprache']], 'keywords and the English name');
+});
+
+const jumpBoot = body => {
+  const t = boot({ body });
+  t.scrolled = [];
+  // jsdom has no layout: an element is visible if no parent has display: none.
+  t.w.Element.prototype.getClientRects = function () { for (let e = this; e; e = e.parentElement) if (e.style.display === 'none') return []; return [{}]; };
+  t.w.Element.prototype.scrollIntoView = function () { t.scrolled.push(this.textContent); };
+  t.jump = async hash => { t.w.location.hash = hash; await new Promise(r => t.w.setTimeout(r, 50)); };
+  t.marked = () => [...t.w.document.querySelectorAll('.omnisearch-jump')].map(e => e.textContent);
+  return t;
+};
+
+test('jump: scrolls to the setting and marks it', async () => {
+  const t = jumpBoot('<dl><dt>PID Limit extra:</dt><dd>a</dd><dt> PID\n Limit: </dt><dd>b</dd></dl>');
+  await t.jump('#omnisearch=PID%20Limit');
+  eq(t.marked(), [' PID\n Limit: ', 'b'], 'an exact name goes before a longer one');
+  eq([t.scrolled.length, t.w.location.hash], [1, ''], 'scrolled once; the hash is removed');
+  await t.jump('#other');
+  eq([t.scrolled.length, t.w.location.hash], [1, '#other'], 'a different hash is left alone');
+  await t.jump('#omnisearch=%E0%A4%A');
+  eq(t.scrolled.length, 1, 'a broken link does nothing');
+});
+
+test('jump: a name cut at PHP, and a page without the translation', async () => {
+  const t = jumpBoot('<dl><dt>Network on interface br0:</dt><dd>a</dd><dt>Language:</dt><dd>b</dd></dl>');
+  await t.jump('#omnisearch=Network%20on%20interface');
+  eq(t.scrolled, ['Network on interface br0:'], 'found by its start');
+  await t.jump('#omnisearch=Sprache|Language');
+  eq(t.scrolled[1], 'Language:', 'found by the English name');
+});
+
+test('jump: skips a hidden copy, opens a closed tab', async () => {
+  const t = jumpBoot(`<button role="tab" id="tab1" aria-selected="true"></button><button role="tab" id="tab2" aria-selected="false"></button>
+    <section role="tabpanel" aria-labelledby="tab1"><dl><dt style="display:none">Size:</dt><dt>Size: </dt></dl></section>
+    <section role="tabpanel" aria-labelledby="tab2" style="display: none"><dl><dt>Port:</dt></dl></section>`);
+  const tab = t.q('#tab2');
+  let clicks = 0;
+  tab.addEventListener('click', () => { clicks++; tab.setAttribute('aria-selected', 'true'); t.w.document.querySelectorAll('section')[1].style.display = ''; });
+  await t.jump('#omnisearch=Size');
+  eq([t.scrolled, clicks], [['Size: '], 0], 'the visible copy');
+  await t.jump('#omnisearch=Port');
+  eq([t.scrolled[1], clicks], ['Port:', 1], 'the tab opens');
+});
+
+test('jump: opens a radio button tab, waits for a setting that shows late', async () => {
+  const t = jumpBoot('<div class="tab"><input type="radio" name="tabs"><div class="content" style="display:none"><dl><dt>Late:</dt></dl></div></div>');
+  await t.jump('#omnisearch=Late');
+  eq([t.q('input[type=radio]').checked, t.scrolled.length], [true, 0], 'the tab opens, the setting is not visible yet');
+  t.q('.content').style.display = '';
+  await new Promise(r => t.w.setTimeout(r, 300));
+  eq(t.scrolled, ['Late:'], 'found when it shows');
+});
+
+// The functions are those of Unraid's WG0.page, without the parts for the keys.
+const vpnBoot = ({ block = 'none', protocol = '' } = {}) => {
+  const t = jumpBoot(`<i id="block-wg0" class="fa fa-chevron-${block ? 'down' : 'up'}" onclick="blockToggle('wg0')"></i>
+    <div id="block-wg0" style="display:${block}"><form name="wg0">
+    <i id="chevron-wg0-0" class="fa fa-chevron-down" onclick="openClose($(document.wg0),this,'div.zone0')"></i>
+    <div class="advanced wg0 zone0" style="display:none"><dl><dt>MTU size:</dt></dl></div>
+    <i class="fa fa-key zone1" onclick="openClose($(document.wg0),null,'div.key1')"></i>
+    <i id="chevron-wg0-1" class="fa fa-chevron-down" onclick="openClose($(document.wg0),this,'div.zone1')"></i>
+    <div class="keys wg0 key1" style="display:none"><dl><dt>Peer private key:</dt></dl></div>
+    <div class="advanced wg0 zone1" style="display:none"><div class="ipv4 wg0" style="display:${protocol}"><dl><dt>Peer tunnel address:</dt></dl></div></div>
+    </form></div>`);
+  t.clicks = [];
+  t.w.blockToggle = name => t.$('div#block-' + name).toggle('slow');
+  t.w.openClose = (form, icon, zone) => {
+    form.find(zone).toggle('slow');
+    if (icon) t.$(icon).toggleClass('fa-chevron-down fa-chevron-up');
+  };
+  // The page runs outside-only scripts, so jsdom does not run onclick attributes.
+  t.w.document.querySelectorAll('i[onclick]').forEach(icon => icon.addEventListener('click', () => {
+    t.clicks.push(icon.id || 'key');
+    const zone = (icon.getAttribute('onclick').match(/'(div\.[a-z0-9]+)'/) || [])[1];
+    if (zone) t.w.openClose(t.$('form'), icon.id ? icon : null, zone); else t.w.blockToggle('wg0');
+  }));
+  t.shown = sel => t.q(sel).style.display !== 'none';
+  t.wait = ms => new Promise(r => t.w.setTimeout(r, ms));
+  return t;
+};
+
+test('jump: opens collapsed sections with the icons of the page', async () => {
+  const t = vpnBoot();
+  await t.jump('#omnisearch=Peer%20tunnel%20address');
+  eq(t.clicks, [], 'waits for the scripts of the page');
+  await t.wait(300);
+  eq([t.clicks, t.scrolled], [['block-wg0', 'chevron-wg0-1'], []], 'opens the outer section, then the inner one; no scroll while they open');
+  await t.wait(1100);
+  eq([t.scrolled, t.marked()], [['Peer tunnel address:'], ['Peer tunnel address:']], 'scrolls when they are open');
+  eq([t.shown('.zone0'), t.shown('.key1'), t.q('#chevron-wg0-1').className], [false, false, 'fa fa-chevron-up'], 'other sections stay closed; the arrow is correct');
+});
+
+test('jump: opens the keys, leaves an open section alone', async () => {
+  const t = vpnBoot({ block: '' });
+  await t.jump('#omnisearch=Peer%20private%20key');
+  await t.wait(1400);
+  eq([t.clicks, t.scrolled], [['key'], ['Peer private key:']], 'only the key icon');
+  await t.jump('#omnisearch=Peer%20private%20key');
+  await t.wait(400);
+  eq([t.clicks.length, t.scrolled.length], [1, 2], 'a second jump does not close them');
+});
+
+test('jump: opens nothing if the setting stays hidden', async () => {
+  const t = vpnBoot({ protocol: 'none' });
+  await t.jump('#omnisearch=Peer%20tunnel%20address');
+  await t.wait(500);
+  eq([t.clicks, t.scrolled], [[], []], 'the protocol hides it');
+  await t.wait(2000);
+  eq([t.q('.omnisearch-notice').textContent, t.clicks], [T('jumpHidden', 'Peer tunnel address'), []], 'a notice says so');
+});
+
+test('jump: says why it cannot show a setting', async () => {
+  const t = jumpBoot(`<dl><dt>Show advanced filters:</dt><dd>No</dd></dl>
+    <div style="display:none"><dl><dt>Use ATIME:</dt></dl><dl><dt>Sparseness:</dt></dl></div><dl><dt>Later:</dt></dl>`);
+  const wait = ms => new Promise(r => t.w.setTimeout(r, ms));
+  await t.jump('#omnisearch=Sparseness');
+  ok(!t.q('.omnisearch-notice'), 'not while it waits for the page');
+  await wait(2400);
+  eq(t.q('.omnisearch-notice').textContent, T('jumpHiddenBelow', 'Sparseness', 'Show advanced filters'), 'names the visible setting above it');
+  eq(t.marked(), ['Show advanced filters:', 'No'], 'and marks that setting');
+  await t.jump('#omnisearch=%3Cb%3EGone');
+  ok(!t.q('.omnisearch-notice'), 'the next jump removes the notice');
+  await wait(2400);
+  eq([t.q('.omnisearch-notice').textContent, t.q('.omnisearch-notice b')], [T('jumpMissing', '<b>Gone'), null], 'a setting that is not on the page; the name is text, not HTML');
+  t.q('.omnisearch-notice').click();
+  ok(!t.q('.omnisearch-notice'), 'a click closes it');
+});
+
 test('every string key the script uses exists in en_US.json', async () => {
   const src = fs.readFileSync(OMNI, 'utf8');
   const calls = [...src.matchAll(/\bt\(/g)].map(m => {

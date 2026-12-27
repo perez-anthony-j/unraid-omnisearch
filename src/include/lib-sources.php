@@ -103,6 +103,60 @@ function omni_pages(array $site, array $tree, callable $enabled, string $docroot
   return $items;
 }
 
+// These pages need a parameter, such as the user's name.
+const OMNI_SETTING_SKIP = ['UserEdit'];
+
+// Translates the _(text)_ parts, as parse_text() in Unraid's Translations.php does.
+function omni_markup_text(string $text, bool $translate = true): string {
+  $text = preg_replace_callback('/_\((.+?)\)_/', fn($m) => $translate ? omni_translate_text($m[1]) : str_replace('**', '', $m[1]), $text);
+  return trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5)) ?? '');
+}
+
+// Finds the "_(Label)_:" lines. The comments in them are those of Unraid's GUI Search (exec.php).
+function omni_setting_labels(string $text): array {
+  $text = preg_replace_callback('/<!--.*?-->/s', fn($c) => str_contains($c[0], "\n") ? '' : $c[0], $text);
+  preg_match_all('/^[ \t]*(_\(.+\)_.*)$/m', $text, $m);
+  $labels = [];
+  foreach ($m[1] as $line) {
+    if (preg_match('/<!--\s*do\s*not\s*index\s*-->/i', $line)) continue;
+    $keywords = preg_match('/<!--\s*search:(.*?)-->/i', $line, $k) ? array_filter(array_map('trim', explode('|', $k[1])), 'strlen') : [];
+    $line = rtrim(preg_replace('/<!--.*?-->/', '', $line));
+    if (!str_ends_with($line, ':')) continue;
+    // PHP in a label has a value only on the page: keep the text before it. The script finds a label by its start.
+    $php = strpos($line, '<?');
+    $line = $php === false ? rtrim(substr($line, 0, -1)) : preg_replace('/\s*\((?:&\w+;)?$/', '', substr($line, 0, $php));
+    $labels[] = ['label' => $line, 'keywords' => array_values($keywords)];
+  }
+  return $labels;
+}
+
+function omni_settings(array $site, array $tree, callable $enabled): array {
+  $items = [];
+  foreach ($site as $name => $p) {
+    $node = $tree[$name] ?? null;
+    if (!$node || in_array($name, OMNI_SETTING_SKIP, true) || ($p['Title'] ?? '') === '') continue;
+    $labels = omni_setting_labels((string)($p['text'] ?? ''));
+    if (!$labels || !$enabled($p)) continue;
+    $parent = $site[$node['parent']] ?? [];
+    $subtitle = omni_markup_text($p['Title']);
+    if ($node['parent'] !== $node['root'] && ($parent['Type'] ?? '') !== 'menu' && ($parent['Title'] ?? '') !== '')
+      $subtitle = omni_markup_text($parent['Title']) . " › $subtitle";
+    foreach ($labels as ['label' => $label, 'keywords' => $keywords]) {
+      $english = omni_markup_text($label, false);
+      $local = omni_markup_text($label);
+      if ($english === '' || $local === '') continue;
+      $id = "setting:$name:" . mb_substr(str_replace('/', '-', $english), 0, 127 - mb_strlen($name));
+      $target = rawurlencode($local) . ($local !== $english ? '|' . rawurlencode($english) : '');
+      $items[$id] ??= [
+        'type' => 'setting', 'id' => $id, 'title' => $local, 'subtitle' => $subtitle, 'icon' => 'fa-sliders',
+        'url' => "{$node['url']}#omnisearch=$target", 'actions' => [omni_action('open', 'open')],
+      ] + ($local !== $english ? ['en' => $english] : [])
+        + ($keywords ? ['keywords' => implode(' ', array_unique(array_merge($keywords, array_map('omni_translate_text', $keywords))))] : []);
+    }
+  }
+  return array_values($items);
+}
+
 function omni_containers(array $containers, array $info): array {
   $items = [];
   foreach ($containers as $ct) {
