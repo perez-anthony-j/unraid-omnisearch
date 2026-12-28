@@ -131,18 +131,21 @@
     }
     return s;
   }
-  // For a query with words from the setting and its page: below a name that contains the whole query, which has 700 or more.
+  // For the words of the query in any order, also from the name of the page or stack. It is less than score() gives to a name
+  // that contains the whole query (700 or more).
   const WORDS_SCORE = 500;
+  // One word at least must be from the item itself: the name of a page alone does not find all its settings.
+  function wordsScore(query, own, parent) {
+    const words = query.toLowerCase().split(/\s+/), ownText = own.toLowerCase(), allText = `${ownText} ${parent.toLowerCase()}`;
+    return words.every(w => allText.includes(w)) && words.some(w => ownText.includes(w)) ? WORDS_SCORE : 0;
+  }
   function settingScore(query, it) {
     const whole = Math.max(...[it.title, it.en || ''].map(name => name.toLowerCase().includes(query.toLowerCase()) ? score(query, name) : 0));
-    if (whole) return whole;
-    const words = query.toLowerCase().split(/\s+/);
-    const settingText = [it.title, it.en, it.keywords].join(' ').toLowerCase();
-    const textWithPage = settingText + ' ' + (it.subtitle || '').toLowerCase();
-    return words.every(w => textWithPage.includes(w)) && words.some(w => settingText.includes(w)) ? WORDS_SCORE : 0;
+    return whole || wordsScore(query, [it.title, it.en, it.keywords].join(' '), it.subtitle || '');
   }
+  const stackScore = (query, it) => it.stack ? wordsScore(query, `${it.title} ${it.stackName}`, t('composeStack', it.stackName)) : 0;
   const itemScore = (query, it) => it.type === 'setting' ? settingScore(query, it)
-    : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5);
+    : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5, stackScore(query, it));
   const TYPE_BOOST = { container: 50, vm: 50, share: 30, disk: 30, user: 20, setting: -250 };
   function search(query) {
     query = query.trim();
@@ -375,14 +378,18 @@
     return LIST_ORDER.map(name => byList[name]).filter(Boolean);
   }
 
+  function parentOf(it) {
+    if (it.type === 'setting') return { id: it.page, name: it.subtitle };
+    return it.stack ? { id: it.stack, name: t('composeStack', it.stackName) } : null;
+  }
   function searchGroups(found) {
-    const groups = [], byPage = {};
+    const groups = [], byParent = new Map(); // Not an object: a stack can have the name "constructor".
     found.forEach(it => {
-      const isSetting = it.type === 'setting', page = isSetting ? it.page : it.id;
-      if (isSetting && byPage[page]) { byPage[page].items.push(it); return; }
-      const group = { head: isSetting ? heading(it.subtitle).addClass('omni-page-head') : null, items: [it] };
+      const parent = parentOf(it), key = parent ? parent.id : it.id;
+      if (parent && byParent.has(key)) { byParent.get(key).items.push(it); return; }
+      const group = { head: parent ? heading(parent.name).addClass('omni-parent-head') : null, items: [it] };
       groups.push(group);
-      if (!byPage[page]) byPage[page] = group;
+      if (!byParent.has(key)) byParent.set(key, group);
     });
     return groups;
   }
@@ -404,19 +411,19 @@
     return $li.on('mousedown', e => e.preventDefault());
   }
 
-  function row(it, i, nested) {
+  function row(it, i, parent) {
     if (asking && asking.it.id === it.id) return askRow(it, i);
     const acts = resultActs[i], fav = isFav(it.id);
     const $li = $('<li class="omni-item" role="option">').toggleClass('omni-selected', i === selected)
-      .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(nested));
-    const $icon = $('<span class="omni-icon">');
+      .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(parent));
+    const $icon = $('<span class="omni-icon">'), glyph = name => $('<i class="omni-glyph">').addClass(name.startsWith('fa-') ? 'fa ' + name : name);
     const iconClass = safeIconClass(it.icon), image = !iconClass && safeImage(it.icon);
-    if (iconClass) $icon.append($('<i>').addClass(iconClass.startsWith('fa-') ? 'fa ' + iconClass : iconClass));
-    else if (image) $icon.append($('<img alt="">').attr('src', image));
+    if (iconClass) $icon.append(glyph(iconClass));
+    else if (image) $icon.append($('<img alt="">').on('error', () => { if (it.type === 'container') $icon.empty().append(glyph('icon-docker')); }).attr('src', image));
     const $text = $('<span class="omni-text">').append($('<span class="omni-title">').text(it.title));
     const showActs = i === selected && acts.length > 1;
     if (showActs) $li.attr('title', it.subtitle || '');
-    else if (!nested) $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
+    else if (!parent || parent.name !== it.subtitle) $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
     $li.append($icon, $text);
     if (it.state) $li.append($('<span class="omni-state">').addClass('omni-state-' + it.state).text(t(it.state)));
     if (SHOW_FAV) $('<button type="button" class="omni-star">').toggleClass('omni-star-on', fav)
@@ -456,7 +463,7 @@
     let n = 0;
     groups.forEach(g => {
       if (g.head && g.items.length) $list.append(g.head);
-      g.items.forEach(it => $list.append(row(it, n++, !empty && it.type === 'setting')));
+      g.items.forEach(it => $list.append(row(it, n++, empty ? null : parentOf(it))));
     });
     const active = $list.find('.omni-action.omni-active')[0];
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });

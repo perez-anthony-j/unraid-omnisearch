@@ -816,7 +816,7 @@ test('icons: only images and plain icon classes', async () => {
   t.w.omnisearch.open();
   t.type('v');
   const shown = [...t.w.document.querySelectorAll('#omni-overlay .omni-icon')].map(e => e.innerHTML);
-  eq(shown, ['', '', '', '', '<i class="fa fa-windows"></i>', '<img alt="" src="/plugins/x.png">'], 'icons');
+  eq(shown, ['', '', '', '', '<i class="omni-glyph fa fa-windows"></i>', '<img alt="" src="/plugins/x.png">'], 'icons');
 });
 
 test('only the Docker terminal can be opened', async () => {
@@ -1012,7 +1012,7 @@ test('settings: grouped by page', async () => {
   const d = boot({ cache: { items: [setting('Docker PID Limit'), item('container:d', 'docker-proxy'), item('page:Docker', 'Docker')], favorites: [] } });
   d.w.omnisearch.open(); d.type('docker');
   eq(d.titles(), ['docker-proxy', 'Docker', 'Docker PID Limit'], 'below the row of the page');
-  ok(!d.q('.omni-page-head') && !d.q('.omni-nested .omni-sub'), 'no heading and no second page name');
+  ok(!d.q('.omni-parent-head') && !d.q('.omni-nested .omni-sub'), 'no heading and no second page name');
 });
 
 test('settings: every word must match, in any order', async () => {
@@ -1022,6 +1022,65 @@ test('settings: every word must match, in any order', async () => {
   eq(search(items, 'docker'), ['Docker PID Limit'], 'the page name alone does not match');
   eq(search(items, 'dpl'), [], 'no loose match');
   eq([search(items, 'dark'), search(items, 'language')], [['Theme'], ['Sprache']], 'keywords and the English name');
+});
+
+test('stacks: containers of a stack are together below its name', async () => {
+  const ct = (name, stack, extra = {}) => item('container:' + name, name, Object.assign({ subtitle: 'image/' + name }, stack ? { stack, stackName: stack } : {}, extra));
+  const items = [ct('web-server'), ct('shop-web', 'shop'), ct('blog-web', 'blog'), ct('shop-db', 'shop'), ct('cron', 'jobs', { stackName: 'My Jobs' }), item('page:Shop', 'Shop')];
+  const t = boot({ cache: { items, favorites: ['container:shop-db'] } });
+  const list = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-section, #omni-overlay .omni-title')].map(e => e.textContent);
+  t.w.omnisearch.open();
+  eq([list().some(x => x.includes('Compose')), t.q('.omni-nested')], [false, null], 'the favorites have no groups');
+  t.type('web');
+  eq(list(), ['web-server', 'Compose › shop', 'shop-web', 'Compose › blog', 'blog-web'], 'a heading for each stack, none for other containers');
+  eq([t.w.document.querySelectorAll('.omni-nested').length, t.w.document.querySelectorAll('.omni-nested .omni-sub').length], [2, 2], 'they keep the image name');
+  t.type('shop');
+  eq(list(), ['Compose › shop', 'shop-db', 'shop-web', 'Shop'], 'a page with the name of the stack stays separate');
+  t.type('my jobs');
+  eq(list(), ['Compose › My Jobs', 'cron'], 'found by the name of the stack');
+  t.type('jobs cron');
+  eq(list(), ['Compose › My Jobs', 'cron'], 'words from both names');
+  t.type('compose jobs');
+  eq(list(), ['Compose › My Jobs', 'cron'], 'words from the heading');
+  t.type('compose');
+  eq(list(), [], '"compose" alone does not find every container of a stack');
+  t.type('jobs web');
+  eq(list(), [], 'not if a word is in neither');
+  t.type('server web');
+  eq(list(), [], 'the order of the words is free only for a container of a stack');
+  t.type('shop'); t.key('ArrowDown');
+  eq(t.selected(), 'shop-web', 'the arrow keys follow the list');
+});
+
+test('stacks: a better match in a stack brings the others to it', async () => {
+  const ct = (name, stack) => item('container:' + name, name, stack ? { stack, stackName: stack } : {});
+  const t = boot({ cache: { items: [ct('db', 'x'), ct('db-two'), ct('x-old-db', 'x')], favorites: [] } });
+  t.w.omnisearch.open(); t.type('db');
+  eq(t.titles(), ['db', 'x-old-db', 'db-two'], 'one group, at the place of its best match');
+});
+
+test('stacks: two stacks with the same name are not mixed', async () => {
+  const ct = (name, stack) => item('container:' + name, name, { stack, stackName: 'Media' });
+  const t = boot({ cache: { items: [ct('a1', 'one'), ct('b1', 'two'), ct('a2', 'one')], favorites: [] } });
+  t.w.omnisearch.open(); t.type('media');
+  eq([t.titles(), t.w.document.querySelectorAll('.omni-parent-head').length], [['a1', 'a2', 'b1'], 2], 'one heading each');
+});
+
+test('stacks: a stack with the name of an object property', async () => {
+  const ct = name => item('container:' + name, name, { stack: 'constructor', stackName: 'constructor' });
+  const t = boot({ cache: { items: [ct('a'), ct('b')], favorites: [] } });
+  t.w.omnisearch.open(); t.type('constructor');
+  eq(t.titles(), ['a', 'b'], 'it is a group like the others');
+});
+
+test('an icon image that does not load: the Docker icon for a container', async () => {
+  const items = [item('container:a', 'a one', { icon: '/gone.png' }), item('page:a', 'a two', { icon: '/gone.png' })];
+  const t = boot({ cache: { items, favorites: [] } });
+  t.w.omnisearch.open(); t.type('a');
+  const icons = () => [...t.w.document.querySelectorAll('.omni-icon')].map(e => e.innerHTML);
+  eq(icons(), ['<img alt="" src="/gone.png">', '<img alt="" src="/gone.png">'], 'the images first');
+  t.w.document.querySelectorAll('.omni-icon img').forEach(img => img.dispatchEvent(new t.w.Event('error')));
+  eq(icons(), ['<i class="omni-glyph icon-docker"></i>', '<img alt="" src="/gone.png">'], 'only the container changes');
 });
 
 const jumpBoot = (body, options = {}) => {
@@ -1241,6 +1300,19 @@ test('jump: does not wait for an animation that never ends', async () => {
   eq(t.scrolled, [], 'waits first');
   t.wait(400);
   eq(t.scrolled, ['Port:'], 'then goes to the setting');
+});
+
+test('the styles change only Omnisearch, not the webGui', async () => {
+  const w = new JSDOM('<style></style>').window, style = w.document.querySelector('style');
+  style.textContent = fs.readFileSync(path.join(PLUGIN, 'styles/omnisearch.css'), 'utf8');
+  const rules = list => [...list].flatMap(r => r.selectorText ? [r] : r.media ? rules(r.cssRules) : []);
+  const all = rules(style.sheet.cssRules), roots = all.filter(r => r.selectorText === ':root');
+  const selectors = all.filter(r => !roots.includes(r)).flatMap(r => r.selectorText.split(/,(?![^(]*\))/)).map(s => s.trim());
+  ok(selectors.length > 100, 'the selectors are read: ' + selectors.length);
+  // The last part of a selector is the element that it changes.
+  eq(selectors.filter(s => !/^#(omni-overlay|omnisearch-settings)\b/.test(s) && !/^\.omnisearch-/.test(s) && !/\.omnisearch-/.test(s.split(/[\s>~+]+/).pop())), [], 'each one is limited to Omnisearch');
+  eq(roots.flatMap(r => Array.from(r.style)).filter(name => !name.startsWith('--omni-')), [], ':root has only our variables');
+  eq(selectors.filter(s => /\[class/.test(s)), [], 'none finds an element by a part of a class name');
 });
 
 test('every string key the script uses exists in en_US.json', async () => {

@@ -60,6 +60,10 @@ Omnisearch finds:
 Settings of the same page are together in the results, below the page. The search also uses the page name:
 "vpn address" finds the address settings on the VPN Manager pages.
 
+Containers of the same Compose stack are together below the name of the stack, for example "Compose › media".
+This also works for stacks that you made outside Compose Manager, for example in Dockge. Search for the name of a stack
+to find all its containers.
+
 Before Omnisearch stops a container or a VM, its row turns into a question. Push Enter to continue, or Esc to cancel.
 
 ### Favorites
@@ -117,7 +121,8 @@ src/                     the plugin; installed to /usr/local/emhttp/plugins/omni
   Omnisearch.page        Settings → User Utilities → Omnisearch (/Settings/Omnisearch)
   default.cfg            default settings (overridden by /boot/config/plugins/omnisearch/omnisearch.cfg)
   include/index.php      builds the search list as JSON: reads Unraid's state, runs the sources, adds the favorites
-  include/lib-sources.php    one function per source; each turns Unraid's data into search items
+  include/sources/       one file per item type (container, vm, share, disk, user, page, setting); each turns Unraid's data into search items
+  include/lib-sources.php    loads the files in sources/, and has the functions that more than one source or index.php uses
   include/favorites.php  POST add / remove / move a favorite
   include/lib-favorites.php  favorites storage (load, save, id check, lock)
   include/lib-settings.php   list order and show/hide settings
@@ -190,7 +195,8 @@ With a cache, nothing is fetched until Omnisearch opens. Change the cache key if
 
 ### Adding a search source
 
-Write a function in `include/lib-sources.php` that turns Unraid's data into items, test it in
+Write a function in `include/sources/<type>.php` that turns Unraid's data into items, and add a `require_once` for a new
+file to `include/lib-sources.php`. Functions that more than one source uses go in `lib-sources.php`. Test the function in
 `tests/sources.test.php`, and add it to `$sources` in `include/index.php` under its item type. Each item:
 
 ```php
@@ -215,7 +221,7 @@ Two more fields:
 - `msg`: the prefix of the status strings, if it is not the id. A `docker` or `vm` action shows the strings
   `<prefix>Wait`, `<prefix>Done` and `<prefix>Failed` (Start with console uses the `vmStart...` strings).
 
-A type that needs a service is in `OMNI_SERVICES` (`lib-sources.php`), with the service's pid file. If the
+A type that needs a service is in `OMNI_SERVICES` (`include/lib-sources.php`), with the service's pid file. If the
 service is not running, the type is `unavailable`, and it needs a `<type>Unavailable` string.
 `tests/sources.test.php` checks that all these strings exist.
 
@@ -248,6 +254,10 @@ shows only image URLs and plain icon classes as icons, and opens only the Docker
   (`sessionStorage` remembers it for one page load, 10 seconds at most), because any site can link to that hash. A Compose Manager update can break this.
   Omnisearch shows a message when the function is missing or, in the original, when the stack is not on the page. It
   cannot detect other failures: the functions do not report them.
+- The page of the original Compose Manager uses Unraid's switch script but does not load it. `OmnisearchButton.page` loads
+  it on that page only. Without it, a change of Auto Start is not saved there.
+  `omni_compose_needs_switch()` finds the page by its file name (`compose.manager`), which Unraid does not translate, and
+  not by its title.
 - `DockerTemplates::getAllInfo()` resolves WebUI URLs (`[IP]`, `[PORT:x]`) and icons like the Docker tab.
 
 ### Translations
@@ -306,6 +316,8 @@ Do not rename or transfer the repository after it is listed.
 
 - Sources: plugins, FolderView folders.
 - Cache the page list (it only changes when plugins are installed or updated).
+- A result row for each Compose Manager stack, with Compose Up, Compose Down, Update, Edit YAML and Edit ENV. The rows must
+  come from Compose Manager's list of stacks, because Compose Down removes the containers. Down and Update must ask first.
 
 ## License
 

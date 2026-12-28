@@ -19,7 +19,7 @@ $files = [
   'webGui/include/Translations.php', 'webGui/include/DefaultPageLayout/evalContent.php',
   'plugins/dynamix.docker.manager/include/DockerClient.php', 'plugins/dynamix.docker.manager/include/Events.php',
   'plugins/dynamix.vm.manager/include/libvirt_helpers.php', 'plugins/dynamix.vm.manager/include/VMajax.php',
-  'plugins/dynamix.vm.manager/vnc.html', 'plugins/dynamix.vm.manager/spice.html', 'webGui/include/OpenTerminal.php',
+  'webGui/javascript/jquery.switchbutton.js', 'webGui/styles/jquery.switchbutton.css', 'plugins/dynamix.vm.manager/vnc.html', 'plugins/dynamix.vm.manager/spice.html', 'webGui/include/OpenTerminal.php',
 ];
 foreach ($files as $f) if (!is_file("$docroot/$f")) $missing[] = $f;
 foreach (['Main', 'Device', 'Browse', 'Shares', 'Share', 'UserEdit', 'UpdateVM', 'UpdateContainer'] as $p)

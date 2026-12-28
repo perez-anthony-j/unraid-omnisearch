@@ -5,12 +5,17 @@ Link="nav-user"
 require_once "$docroot/plugins/dynamix/include/Wrappers.php";
 require_once "$docroot/plugins/omnisearch/include/lib-settings.php";
 require_once "$docroot/plugins/omnisearch/include/lib-i18n.php";
+require_once "$docroot/plugins/omnisearch/include/sources/container.php";
 omni_install_language($docroot, $GLOBALS['locale'] ?? '');
 parse_plugin('omnisearch');
 $omniCfg   = parse_plugin_cfg('omnisearch');
 $omniDir   = '/plugins/omnisearch';
 $omniVer   = max(@filemtime("$docroot$omniDir/javascript/omnisearch.js"), @filemtime("$docroot$omniDir/styles/omnisearch.css"));
 ?>
+<?php if (omni_compose_needs_switch($myPage ?? [])): ?>
+<link rel="stylesheet" href="<?php autov('/webGui/styles/jquery.switchbutton.css')?>">
+<script src="<?php autov('/webGui/javascript/jquery.switchbutton.js')?>"></script>
+<?php endif; ?>
 <link rel="stylesheet" href="<?=$omniDir?>/styles/omnisearch.css?v=<?=$omniVer?>">
 <script>
 window.omnisearchConfig = {

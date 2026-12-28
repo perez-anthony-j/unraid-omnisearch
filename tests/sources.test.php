@@ -110,6 +110,9 @@ eq($ids($cts[1]), ['logs', 'start'], 'stopped container actions');
 eq($act($cts[0], 'console')['terminal'], ['docker', 'plex', 'bash'], 'console opens a terminal with the shell');
 eq([$act($cts[0], 'stop')['docker'], $act($cts[0], 'stop')['confirm']], ['stop', 'stopConfirm'], 'stop asks first');
 eq($cts[1]['url'], '', 'a WebUI that is not http(s) is dropped');
+$icons = ['own' => ['icon' => '/state/plugins/dynamix.docker.manager/images/own-icon.png'], 'none' => ['icon' => '/plugins/dynamix.docker.manager/images/question.png'], 'empty' => ['icon' => '']];
+eq(array_column(omni_containers(array_map(fn($n) => ['Name' => $n, 'Image' => 'x', 'Id' => '1'], ['own', 'none', 'empty', 'unknown']), $icons), 'icon'),
+  ['/state/plugins/dynamix.docker.manager/images/own-icon.png', 'icon-docker', 'icon-docker', 'icon-docker'], 'the Docker icon in place of the question mark of Unraid');
 $evil = omni_containers([['Name' => 'x', 'Running' => true, 'Image' => 'x', 'Id' => '1']], ['x' => ['shell' => 'sh; rm -rf /']]);
 eq($act($evil[0], 'console')['terminal'][2], 'sh', 'a shell that is not a plain command name is replaced by sh');
 $tpl = '/boot/config/plugins/dockerMan/templates-user/my-plex app.xml';
@@ -123,27 +126,35 @@ foreach (['Immich', 'oauth2-proxy', 'far', 'a', 'b'] as $f) mkdir("$root2/$f", 0
 file_put_contents("$root2/oauth2-proxy/name", "OAuth & proxy\n");
 file_put_contents("$root2/far/indirect", "$far/\n");
 file_put_contents("$root2/a/indirect", $shared); file_put_contents("$root2/b/indirect", $shared);
-$raw = fn($name, $wd) => ['Names' => ["/$name"], 'Labels' => $wd === null ? [] : ['com.docker.compose.project.working_dir' => $wd]];
-$stacks = omni_compose_stacks([$raw('immich', "$root2/Immich"), $raw('oauth', "$root2/oauth2-proxy"), $raw('far', $far),
+$raw = fn($name, $wd) => ['Names' => ["/$name"], 'Labels' => $wd === null ? [] : ['com.docker.compose.project' => "p-$name", 'com.docker.compose.project.working_dir' => $wd]];
+$compose = omni_compose_containers([$raw('immich', "$root2/Immich"), $raw('oauth', "$root2/oauth2-proxy"), $raw('far', $far),
   $raw('shared', $shared), $raw('cli', '/root/x'), $raw('plain', null)], omni_compose_folders($root2));
-eq($stacks, ['immich' => ['folder' => 'Immich', 'name' => 'Immich'], 'oauth' => ['folder' => 'oauth2-proxy', 'name' => 'OAuth & proxy'],
-  'far' => ['folder' => 'far', 'name' => 'far']], 'stack from the working directory, not the project name; ambiguous and unknown ones left out');
+$stack = fn($project, $name, $folder) => ['project' => $project, 'name' => $name, 'folder' => $folder];
+eq($compose, ['immich' => $stack('p-immich', 'Immich', 'Immich'), 'oauth' => $stack('p-oauth', 'OAuth & proxy', 'oauth2-proxy'), 'far' => $stack('p-far', 'far', 'far'),
+  'shared' => $stack('p-shared', 'p-shared', null), 'cli' => $stack('p-cli', 'p-cli', null)],
+  'folder and name from the working directory; the project name and no folder for ambiguous and unknown stacks');
 // "1" sorts before its target and "z" after it.
 foreach (['1', 'one', 'two', 'z', 'self'] as $f) mkdir("$dir/claimed/$f", 0777, true);
 foreach (['1' => 'one', 'z' => 'two', 'self' => 'self'] as $f => $to) file_put_contents("$dir/claimed/$f/indirect", "$dir/claimed/$to");
 $claimed = omni_compose_folders("$dir/claimed");
 eq([$claimed["$dir/claimed/one"], $claimed["$dir/claimed/two"]], [null, null], "an indirect to another stack's folder is ambiguous in either order");
 eq($claimed["$dir/claimed/self"]['folder'], 'self', 'an indirect to its own folder is not');
-$comp = omni_containers([$ct('oauth'), $ct('plain')], ['oauth' => ['template' => $tpl]], '/Docker', $stacks, '/Docker/compose.manager');
+$comp = omni_containers([$ct('oauth'), $ct('plain')], ['oauth' => ['template' => $tpl]], '/Docker', '/Docker/compose.manager', $compose);
 eq($ids($comp[0]), ['logs', 'start', 'editCompose', 'editEnv'], 'compose container actions: no edit, also with a template');
 eq($act($comp[0], 'editEnv')['url'], '/Docker/compose.manager#omni-compose&folder=oauth2-proxy&name=OAuth+%26+proxy&file=env', 'the link names the stack and the file');
-eq($ids(omni_containers([$ct('oauth')], [], '/Docker', $stacks)[0]), ['logs', 'start'], 'no Compose page: no compose edit');
+eq($ids(omni_containers([$ct('oauth')], [], '/Docker', '', $compose)[0]), ['logs', 'start'], 'no Compose page: no compose edit');
+$dockge = omni_containers([$ct('cli')], ['cli' => ['template' => $tpl]], '/Docker', '/Docker/compose.manager', $compose)[0];
+eq([$ids($dockge), $dockge['stackName']], [['logs', 'start', 'edit'], 'p-cli'], 'a stack that Compose Manager does not have: a name, no compose edit');
+eq([$comp[0]['stack'], $comp[0]['stackName'], isset($comp[1]['stack'])], ['p-oauth', 'OAuth & proxy', false], 'only containers of a stack have one');
 $cSite = ['Compose' => ['name' => 'Compose'], 'compose.manager' => ['name' => 'compose.manager']];
 $cTree = omni_page_tree(['Docker' => 'Tasks', 'Compose' => 'Tasks', 'compose.manager' => 'Docker']);
 $cUrl = fn(array $on) => omni_compose_url($cSite, $cTree, fn($p) => in_array($p['name'], $on, true));
 eq([$cUrl(['Compose', 'compose.manager']), $cUrl(['Compose']), $cUrl(['compose.manager']), $cUrl([])], ['/Compose', '/Compose', '/Docker/compose.manager', ''],
   'Compose page: both, one disabled, the other disabled, neither enabled');
 eq(omni_compose_url([], $cTree, fn() => true), '', 'Compose Manager not installed: no page');
+$switch = fn($name, $text) => omni_compose_needs_switch(['name' => $name, 'text' => $text]);
+eq([$switch('compose.manager', '<?php include "x";?>'), $switch('compose.manager', '<script src="/webGui/javascript/jquery.switchbutton.js">'), $switch('Docker', ''), omni_compose_needs_switch([])],
+  [true, false, false, false], 'switch script: only for the Compose page that does not load it');
 $cRoot = '/boot/config/plugins/compose.manager/projects';
 eq([omni_compose_root([]), omni_compose_root(['PROJECTS_FOLDER' => '']), omni_compose_root(['PROJECTS_FOLDER' => '/mnt/user/stacks/'])], [$cRoot, $cRoot, '/mnt/user/stacks'],
   'projects folder: not set, empty, set');
