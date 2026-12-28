@@ -54,12 +54,21 @@ if (!in_array('vm', $unavailable, true)) require_once "$docroot/plugins/dynamix.
 
 $omniUrl = fn($page, $default) => omni_page_url($omniTree, $page, $default);
 $omniComposeUrl = omni_compose_url($site, $omniTree, 'omni_page_enabled');
+// getAllInfo() reads every template again for each of these links, which Omnisearch does not show. A missing link is null in
+// Unraid's saved file too, and Unraid looks for it again the next time.
+function omni_docker_templates(): DockerTemplates {
+  return new class extends DockerTemplates {
+    public function getTemplateValue($repository, $field, ...$rest) {
+      return in_array($field, ['Registry', 'Support', 'Project', 'DonateLink', 'ReadMe'], true) ? null : parent::getTemplateValue($repository, $field, ...$rest);
+    }
+  };
+}
 function omni_container_index(string $dockerUrl, string $composeUrl): array {
   $docker = new DockerClient();
   $folders = $composeUrl !== '' ? omni_compose_folders(omni_compose_root(parse_plugin_cfg('compose.manager'))) : [];
   // getDockerContainers() reads the same list, but gives the project name only for containers of Compose Manager.
   $compose = omni_compose_containers($docker->getDockerJSON('/containers/json?all=1') ?: [], $folders);
-  return omni_containers($docker->getDockerContainers(), (new DockerTemplates())->getAllInfo(), $dockerUrl, $composeUrl, $compose);
+  return omni_containers($docker->getDockerContainers(), omni_docker_templates()->getAllInfo(), $dockerUrl, $composeUrl, $compose);
 }
 $sources = [
   'container' => fn() => omni_container_index($omniUrl('Docker', '/Docker'), $omniComposeUrl),

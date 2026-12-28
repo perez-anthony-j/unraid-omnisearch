@@ -245,8 +245,8 @@ shows only image URLs and plain icon classes as icons, and opens only the Docker
   which expects the container **ID**.
 - `DockerClient.php` and `libvirt_helpers.php` must be loaded at file scope: they set globals their functions read.
 - The page list uses Unraid's own `build_pages()` and `page_enabled()`, with the state that `template.php` loads,
-  so a page's `Cond=` hides it here as in the menu. Some `Cond=` expressions run commands; this is most of the
-  time that `index.php` takes (about 0.75 s), which the browser cache hides.
+  so a page's `Cond=` hides it here as in the menu. Some `Cond=` expressions run commands; `omni_fast_cond()`
+  replaces the slow one of Compose Manager.
 - VM actions reuse `dynamix.vm.manager/include/VMajax.php`, as the VMs tab does.
 - Compose Manager has no link to its editor. Edit YAML and Edit ENV open its page with the stack in the URL hash, and
   `openComposeEditor()` calls Compose Manager's functions: `openEditorModalByProject()` (Compose Manager Plus), or
