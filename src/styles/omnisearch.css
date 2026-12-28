@@ -11,7 +11,7 @@
   --omni-warn:        var(--orange-300, #e68a00);
   --omni-running:     var(--green-200, #33cc33);
   --omni-stopped:     var(--gray-500, #808080);
-  --omni-backdrop:    color-mix(in srgb, var(--gray-900, #000) 50%, transparent);
+  --omni-backdrop:    color-mix(in srgb, var(--gray-900, #000) 65%, transparent);
   --omni-shadow:      0 20px 60px color-mix(in srgb, var(--gray-900, #000) 40%, transparent);
 }
 
