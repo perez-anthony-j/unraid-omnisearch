@@ -251,6 +251,8 @@ shows only image URLs and plain icon classes as icons, and opens only the Docker
   cannot detect other failures: the functions do not report them.
 - The page of the original Compose Manager uses Unraid's switch script but does not load it. `OmnisearchButton.page` loads
   it on that page only. Without it, a change of Auto Start is not saved there.
+  `omni_compose_needs_switch()` finds the page by its file name (`compose.manager`), which Unraid does not translate, and
+  not by its title.
 - `DockerTemplates::getAllInfo()` resolves WebUI URLs (`[IP]`, `[PORT:x]`) and icons like the Docker tab.
 
 ### Translations
