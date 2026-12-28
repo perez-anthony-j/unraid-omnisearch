@@ -134,15 +134,16 @@
   // For the words of the query in any order, also from the name of the page or stack. It is less than score() gives to a name
   // that contains the whole query (700 or more).
   const WORDS_SCORE = 500;
-  const wordsOf = query => query.toLowerCase().split(/\s+/);
-  const hasWords = (query, text) => wordsOf(query).every(w => text.toLowerCase().includes(w));
+  // One word at least must be from the item itself: the name of a page alone does not find all its settings.
+  function wordsScore(query, own, parent) {
+    const words = query.toLowerCase().split(/\s+/), ownText = own.toLowerCase(), allText = `${ownText} ${parent.toLowerCase()}`;
+    return words.every(w => allText.includes(w)) && words.some(w => ownText.includes(w)) ? WORDS_SCORE : 0;
+  }
   function settingScore(query, it) {
     const whole = Math.max(...[it.title, it.en || ''].map(name => name.toLowerCase().includes(query.toLowerCase()) ? score(query, name) : 0));
-    if (whole) return whole;
-    const settingText = [it.title, it.en, it.keywords].join(' ').toLowerCase();
-    return hasWords(query, `${settingText} ${it.subtitle || ''}`) && wordsOf(query).some(w => settingText.includes(w)) ? WORDS_SCORE : 0;
+    return whole || wordsScore(query, [it.title, it.en, it.keywords].join(' '), it.subtitle || '');
   }
-  const stackScore = (query, it) => it.stack && hasWords(query, `${it.title} ${it.stackName}`) ? WORDS_SCORE : 0;
+  const stackScore = (query, it) => it.stack ? wordsScore(query, `${it.title} ${it.stackName}`, t('composeStack', it.stackName)) : 0;
   const itemScore = (query, it) => it.type === 'setting' ? settingScore(query, it)
     : Math.max(score(query, it.title), score(query, it.en || '') * 0.9, score(query, it.subtitle || '') * 0.5, stackScore(query, it));
   const TYPE_BOOST = { container: 50, vm: 50, share: 30, disk: 30, user: 20, setting: -250 };
@@ -379,7 +380,7 @@
 
   function parentOf(it) {
     if (it.type === 'setting') return { id: it.page, name: it.subtitle };
-    return it.stack ? { id: it.stack, name: it.stackName } : null;
+    return it.stack ? { id: it.stack, name: t('composeStack', it.stackName) } : null;
   }
   function searchGroups(found) {
     const groups = [], byParent = new Map(); // Not an object: a stack can have the name "constructor".

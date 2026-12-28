@@ -18,6 +18,7 @@
     "refreshFailed": "Failed to update the list. Showing the saved list.",
     "sourceFailed": "Failed to update some items. Showing the saved items.",
     "noResults": "No results.",
+    "composeStack": "Compose › %1",
     "jumpHidden": "This page hides the setting: %1. A different setting or the view of the page can show it.",
     "jumpHiddenBelow": "This page hides the setting: %1. Its place is below: %2. A different setting or the view of the page can show it.",
     "jumpMissing": "Omnisearch cannot find this setting on the page: %1. It can depend on a different setting or on a service.",
