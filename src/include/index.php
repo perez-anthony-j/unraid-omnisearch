@@ -54,8 +54,7 @@ if (!in_array('vm', $unavailable, true)) require_once "$docroot/plugins/dynamix.
 
 $omniUrl = fn($page, $default) => omni_page_url($omniTree, $page, $default);
 $omniComposeUrl = omni_compose_url($site, $omniTree, 'omni_page_enabled');
-// getAllInfo() reads every template again for each of these links, which Omnisearch does not show. A missing link is null in
-// Unraid's saved file too, and Unraid looks for it again the next time.
+// getAllInfo() reads every template again for each missing link. A null link is looked up again the next time.
 function omni_docker_templates(): DockerTemplates {
   return new class extends DockerTemplates {
     public function getTemplateValue($repository, $field, ...$rest) {

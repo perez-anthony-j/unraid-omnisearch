@@ -795,6 +795,30 @@ test('moving the selection draws only the rows that change, and keeps their icon
   eq([rows().every((r, i) => r.querySelector('.omni-icon') === icons[i]), t.titles()], [true, titles], 'icons and order stay');
 });
 
+test('moving the selection keeps the rows of a stack nested, and only in search results', async () => {
+  const items = ['row a', 'row b', 'row c'].map(n => item('container:' + n, n, { subtitle: 'Compose › media', stack: 'media', stackName: 'media', actions: CT_ACTIONS.slice(0, 1) }));
+  const t = boot({ cache: { items, favorites: items.map(it => it.id) } });
+  const rows = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-item')].map(r => [r.classList.contains('omni-nested'), Boolean(r.querySelector('.omni-sub'))]);
+  t.w.omnisearch.open();
+  t.key('ArrowDown');
+  eq(rows(), items.map(() => [false, true]), 'empty box: not nested, with subtitle');
+  t.type('row');
+  t.key('ArrowDown');
+  eq(rows(), items.map(() => [true, false]), 'results: nested, without the subtitle of the heading');
+});
+
+test('arrow keys: up and left go back, and stop at the ends', async () => {
+  const items = ['row a', 'row b'].map(n => item('container:' + n, n, { state: 'running', cid: n, actions: CT_ACTIONS }));
+  const t = boot({ cache: { items, favorites: [] } });
+  const active = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-action')].findIndex(b => b.classList.contains('omni-active'));
+  const press = (key, n = 1) => { while (n--) t.key(key); return [t.selected(), active()]; };
+  t.w.omnisearch.open();
+  t.type('row');
+  const last = CT_ACTIONS.length - 1;
+  eq([press('ArrowDown'), press('ArrowDown'), press('ArrowUp'), press('ArrowUp')], [['row b', 0], ['row b', 0], ['row a', 0], ['row a', 0]], 'down and up');
+  eq([press('ArrowRight', last), press('ArrowRight'), press('ArrowLeft'), press('ArrowLeft', last + 1)], [['row a', last], ['row a', last], ['row a', last - 1], ['row a', 0]], 'right and left');
+});
+
 test('the page behind is blurred only if the setting is on', async () => {
   const blurred = blur => { const t = boot({ cfg: { blur } }); t.w.omnisearch.open(); return t.q('#omni-overlay').classList.contains('omni-blur'); };
   eq([blurred(true), blurred(false)], [true, false], 'class');

@@ -411,20 +411,24 @@
     return $li.on('mousedown', e => e.preventDefault());
   }
 
-  function row(it, i, parent) {
-    if (asking && asking.it.id === it.id) return askRow(it, i);
-    const acts = resultActs[i], fav = isFav(it.id);
-    const $li = $('<li class="omni-item" role="option">').toggleClass('omni-selected', i === selected)
-      .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(parent));
+  function iconOf(it) {
     const $icon = $('<span class="omni-icon">'), glyph = name => $('<i class="omni-glyph">').addClass(name.startsWith('fa-') ? 'fa ' + name : name);
     const iconClass = safeIconClass(it.icon), image = !iconClass && safeImage(it.icon);
     if (iconClass) $icon.append(glyph(iconClass));
     else if (image) $icon.append($('<img alt="">').on('error', () => { if (it.type === 'container') $icon.empty().append(glyph('icon-docker')); }).attr('src', image));
+    return $icon;
+  }
+  function row(i, $drawnIcon) {
+    const it = results[i];
+    if (asking && asking.it.id === it.id) return askRow(it, i);
+    const acts = resultActs[i], fav = isFav(it.id), parent = $input.val().trim() ? parentOf(it) : null;
+    const $li = $('<li class="omni-item" role="option">').toggleClass('omni-selected', i === selected)
+      .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(parent));
     const $text = $('<span class="omni-text">').append($('<span class="omni-title">').text(it.title));
     const showActs = i === selected && acts.length > 1;
     if (showActs) $li.attr('title', it.subtitle || '');
     else if (!parent || parent.name !== it.subtitle) $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
-    $li.append($icon, $text);
+    $li.append($drawnIcon && $drawnIcon.length ? $drawnIcon : iconOf(it), $text);
     if (it.state) $li.append($('<span class="omni-state">').addClass('omni-state-' + it.state).text(t(it.state)));
     if (SHOW_FAV) $('<button type="button" class="omni-star">').toggleClass('omni-star-on', fav)
       .attr({ title: t(fav ? 'favRemove' : 'favAdd'), 'aria-label': t(fav ? 'favRemove' : 'favAdd') })
@@ -450,20 +454,17 @@
       });
   }
 
-  // Draws only the rows that change, and keeps their icons: a fast pointer crosses many rows.
   function select(i, act = 0) {
     const old = selected, $rows = $list.children('.omni-item');
     selected = i; actionSel = act;
     new Set([old, i]).forEach(n => {
-      if (!results[n]) return;
-      const $old = $rows.eq(n), $icon = $old.find('.omni-icon'), $new = row(results[n], n, $input.val().trim() ? parentOf(results[n]) : null);
-      if ($icon.length) $new.find('.omni-icon').replaceWith($icon);
-      $old.replaceWith($new);
+      const $drawn = $rows.eq(n);
+      if (results[n]) $drawn.replaceWith(row(n, $drawn.find('.omni-icon')));
     });
   }
-  // Only for the keys: scrollIntoView makes the browser calculate the layout immediately, and the pointer is already on its row.
-  function selectByKey(i, act) { select(i, act); showActiveAction(); }
-  function showActiveAction() {
+  // Not for the pointer: scrollIntoView forces a layout.
+  function selectByKey(i, act) { select(i, act); scrollToActiveAction(); }
+  function scrollToActiveAction() {
     const active = $list.find('.omni-action.omni-active')[0];
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -480,9 +481,9 @@
     let n = 0;
     groups.forEach(g => {
       if (g.head && g.items.length) $list.append(g.head);
-      g.items.forEach(it => $list.append(row(it, n++, empty ? null : parentOf(it))));
+      g.items.forEach(() => $list.append(row(n++)));
     });
-    showActiveAction();
+    scrollToActiveAction();
     const waiting = loading && !items.length;
     if (waiting) return;
     const none = !results.length, canReplaceStatus = statusIsHint() || !statusKind;

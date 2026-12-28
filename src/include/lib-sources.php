@@ -11,7 +11,7 @@ require_once __DIR__ . '/sources/setting.php';
 const OMNI_SERVICES = ['container' => '/var/run/dockerd.pid', 'vm' => '/var/run/libvirt/libvirtd.pid'];
 const OMNI_MENU_DEPTH = 8;
 
-// The pages of Compose Manager run this command, which takes 0.15 s each time. Unraid's Docker page checks the pid file.
+// rc.docker status takes 0.15 s.
 function omni_fast_cond(string $cond): string {
   return preg_replace('~exec\(\'/etc/rc\.d/rc\.docker status \| grep -v "?not"?\'\)~', "is_file('" . OMNI_SERVICES['container'] . "')", $cond);
 }

@@ -16,7 +16,9 @@ foreach (['enabled', 'get_domains', 'get_domain_by_name', 'domain_get_info', 'do
           'domain_get_vmrc_autoport', 'domain_get_ws_port'] as $m)
   if (!method_exists('Libvirt', $m)) $missing[] = "Libvirt::$m()";
 $dockerClient = (string)@file_get_contents("$docroot/plugins/dynamix.docker.manager/include/DockerClient.php");
-foreach (['public function getTemplateValue($Repository, $field,', '$this->getTemplateValue($image, \'Registry\')'] as $code)
+$linkCode = fn($key, $field) => "\$tmp['$key'] = \$tmp['$key'] ?? \$this->getTemplateValue(\$image, '$field')";
+foreach (['public function getTemplateValue($Repository, $field,', $linkCode('registry', 'Registry'), $linkCode('Support', 'Support'),
+          $linkCode('Project', 'Project'), $linkCode('DonateLink', 'DonateLink'), $linkCode('ReadMe', 'ReadMe')] as $code)
   if (!str_contains($dockerClient, $code)) $missing[] = "DockerClient.php: $code";
 $files = [
   'webGui/include/Translations.php', 'webGui/include/DefaultPageLayout/evalContent.php',

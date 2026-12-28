@@ -30,7 +30,7 @@
   background: var(--omni-backdrop); contain: layout paint style;
   font-family: inherit;
 }
-/* Without a graphics card, browsers draw this slowly (39 ms a frame, 9 ms without it), and 2px more slowly than 8px. */
+/* In software rendering, 2px is slower than 8px. */
 #omni-overlay.omni-blur { backdrop-filter: blur(8px); }
 #omni-overlay .omni-box {
   position: absolute; top: 18vh; left: 50%; transform: translateX(-50%);
