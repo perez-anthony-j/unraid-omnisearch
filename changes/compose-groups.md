@@ -2,3 +2,4 @@
   "Compose › media". Search for that name to find them. This also works for stacks that Compose Manager does not have,
   for example those of Dockge.
 - Containers without an icon show the Docker icon, not a question mark.
+- The icons of webGui pages in the results all have the same size and color.
