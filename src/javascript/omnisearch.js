@@ -460,8 +460,9 @@
       if ($icon.length) $new.find('.omni-icon').replaceWith($icon);
       $old.replaceWith($new);
     });
-    showActiveAction();
   }
+  // Only for the keys: scrollIntoView makes the browser calculate the layout immediately, and the pointer is already on its row.
+  function selectByKey(i, act) { select(i, act); showActiveAction(); }
   function showActiveAction() {
     const active = $list.find('.omni-action.omni-active')[0];
     if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -506,12 +507,12 @@
     }
     switch (e.key) {
       case 'Escape': e.preventDefault(); close(); return;
-      case 'ArrowDown': e.preventDefault(); select(Math.max(0, Math.min(selected + 1, results.length - 1))); return;
-      case 'ArrowUp': e.preventDefault(); select(Math.max(selected - 1, 0)); return;
+      case 'ArrowDown': e.preventDefault(); selectByKey(Math.max(0, Math.min(selected + 1, results.length - 1))); return;
+      case 'ArrowUp': e.preventDefault(); selectByKey(Math.max(selected - 1, 0)); return;
       case 'ArrowRight': if (!acts.length || $input[0].selectionStart < $input.val().length) return;
-        e.preventDefault(); select(selected, Math.min(actionSel + 1, acts.length - 1)); return;
+        e.preventDefault(); selectByKey(selected, Math.min(actionSel + 1, acts.length - 1)); return;
       case 'ArrowLeft': if (!it || actionSel === 0) return;
-        e.preventDefault(); select(selected, actionSel - 1); return;
+        e.preventDefault(); selectByKey(selected, actionSel - 1); return;
       case 'Enter': e.preventDefault(); if (it && acts.length) run(it, acts[actionSel]); return;
     }
   }

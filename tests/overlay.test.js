@@ -783,11 +783,15 @@ test('moving the selection draws only the rows that change, and keeps their icon
   const rows = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-item')];
   const before = rows(), icons = before.map(r => r.querySelector('.omni-icon')), titles = t.titles();
   eq([before.length, icons.every(Boolean)], [4, true], 'four rows with icons');
+  let scrolls = 0;
+  t.w.Element.prototype.scrollIntoView = () => { scrolls++; };
   before[2].dispatchEvent(new t.w.MouseEvent('mousemove', { bubbles: true }));
+  eq(scrolls, 0, 'the pointer does not scroll');
   eq(rows().map((r, i) => r === before[i]), before.map((r, i) => i !== 0 && i !== 2), 'pointer: only the old and the new row');
   t.key('ArrowDown');
   eq(rows().map(r => r.classList.contains('omni-selected')), before.map((r, i) => i === 3), 'key: one selected row');
   ok(rows()[1] === before[1], 'key: the other rows stay');
+  eq(scrolls, 1, 'a key scrolls to the active action');
   eq([rows().every((r, i) => r.querySelector('.omni-icon') === icons[i]), t.titles()], [true, titles], 'icons and order stay');
 });
 
