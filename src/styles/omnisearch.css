@@ -27,10 +27,11 @@
 /* Never id="omnisearch": the Plugins page already uses it for this plugin's table row. */
 #omni-overlay {
   position: fixed; inset: 0; z-index: 100000;
-  /* No backdrop-filter: in tests, a blur of 2px or 8px made the pointer lag, also on a separate layer behind the box. */
   background: var(--omni-backdrop); contain: layout paint style;
   font-family: inherit;
 }
+/* Without a graphics card, browsers draw this slowly (39 ms a frame, 9 ms without it), and 2px more slowly than 8px. */
+#omni-overlay.omni-blur { backdrop-filter: blur(8px); }
 #omni-overlay .omni-box {
   position: absolute; top: 18vh; left: 50%; transform: translateX(-50%);
   width: min(640px, 92vw); max-height: 64vh; display: flex; flex-direction: column;

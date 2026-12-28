@@ -11,6 +11,7 @@ $omniDef = omni_defaults();
 $omniAttr = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES);
 $omniYesNo = fn($cfg, $list) => omni_list_shown($cfg, $list) ? 'yes' : 'no';
 $omniTouch = fn($cfg) => omni_touch_button($cfg) ? 'yes' : 'no';
+$omniBlur = fn($cfg) => omni_blur($cfg) ? 'yes' : 'no';
 $omniReplace = fn($cfg) => omni_replace_search($cfg) ? 'yes' : 'no';
 ?>
 
@@ -72,6 +73,19 @@ _(Mobile search button)_:
 :omnisearch_settings_touch_plug:
 <p>Shows a search button next to the Back To Top arrow on phones and tablets. Tap it to open Omnisearch.</p>
 <p>The button does not show on a computer with a mouse.</p>
+:end
+</blockquote>
+
+_(Background blur)_:
+: <select name="BLUR" class="omnisearch-settings-opt lock" data-default="<?=$omniBlur($omniDef)?>">
+  <?=mk_option($omniBlur($omniCfg), 'yes', _('Yes'))?>
+  <?=mk_option($omniBlur($omniCfg), 'no', _('No'))?>
+  </select>
+
+<blockquote class="inline_help">
+:omnisearch_settings_blur_plug:
+<p>Blurs the page behind the search box.</p>
+<p>If the search box is slow, select <strong>No</strong>. The blur can be slow if the browser does not use the graphics card.</p>
 :end
 </blockquote>
 

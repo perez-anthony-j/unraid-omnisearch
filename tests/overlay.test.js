@@ -795,6 +795,11 @@ test('moving the selection draws only the rows that change, and keeps their icon
   eq([rows().every((r, i) => r.querySelector('.omni-icon') === icons[i]), t.titles()], [true, titles], 'icons and order stay');
 });
 
+test('the page behind is blurred only if the setting is on', async () => {
+  const blurred = blur => { const t = boot({ cfg: { blur } }); t.w.omnisearch.open(); return t.q('#omni-overlay').classList.contains('omni-blur'); };
+  eq([blurred(true), blurred(false)], [true, false], 'class');
+});
+
 test('recent: a hidden list records nothing', async () => {
   const t = boot({ cache: { items: ITEMS, favorites: [] }, cfg: { recent: false } });
   t.w.omnisearch.open();

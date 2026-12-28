@@ -319,7 +319,7 @@
   }
 
   function build() {
-    $overlay = $('<div id="omni-overlay" role="dialog">').attr('aria-label', t('search')).hide();
+    $overlay = $('<div id="omni-overlay" role="dialog">').attr('aria-label', t('search')).toggleClass('omni-blur', Boolean(cfg.blur)).hide();
     const $box = $('<div class="omni-box">').appendTo($overlay);
     $input = $('<input class="omni-input" type="text" autocomplete="off" spellcheck="false">').attr('placeholder', t('placeholder')).appendTo($box);
     $list = $('<ul class="omni-results" role="listbox">').appendTo($box);

@@ -79,6 +79,7 @@ ok(!omni_list_shown(['RECENT' => 'no'], 'recent') && omni_list_shown(['RECENT' =
 ok(omni_touch_button([]) && omni_touch_button(['TOUCH_BUTTON' => 'yes']) && !omni_touch_button(['TOUCH_BUTTON' => 'no']), 'mobile search button: on unless "no"');
 eq([omni_replace_search([]), omni_replace_search(omni_defaults()), omni_replace_search(['REPLACE_SEARCH' => 'yes'])], [false, false, true], 'Unraid search: replaced only if "yes"');
 eq(omni_defaults()['TOUCH_BUTTON'], 'yes', 'mobile search button: on by default');
+eq([omni_blur([]), omni_blur(omni_defaults()), omni_blur(['BLUR' => 'no'])], [true, true, false], 'blur: on unless "no"');
 
 echo "# settings page matches en_US.json\n";
 $page = file_get_contents("$root/src/Omnisearch.page");

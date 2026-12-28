@@ -97,6 +97,7 @@ On **Settings → User Utilities → Omnisearch**:
 | Keyboard shortcut | Click, then push the new keys | Opens and closes Omnisearch. |
 | Replace the Unraid search | Yes, No (default) | The search icon of Unraid and Ctrl+K (Cmd+K on a Mac) open Omnisearch. No Unraid file changes. |
 | Mobile search button | Yes, No | Shows a search button next to the Back To Top arrow on phones and tablets. |
+| Background blur | Yes (default), No | Blurs the page behind the search box. Select No if the search box is slow: the blur can be slow if the browser does not use the graphics card. |
 | Display order | List: eye (show / hide), up and down arrows | The lists that show in an empty search box, and their order. Enter in an empty search box opens the first item of the top list. A hidden list keeps its position. Hiding Favorites also removes the stars (the saved favorites stay). Hiding Recent stops the record of opened items. |
 
 To change the shortcut, open **Settings → User Utilities → Omnisearch**, or click the cog in the search box.
