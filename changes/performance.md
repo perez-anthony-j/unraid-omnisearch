@@ -1,0 +1,1 @@
+- The search list updates faster.

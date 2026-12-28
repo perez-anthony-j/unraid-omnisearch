@@ -31,6 +31,7 @@ foreach (glob("$docroot/plugins/*", GLOB_ONLYDIR) as $omniPlugin)
 function omni_page_enabled(array $page): bool {
   static $enabled = [];
   if (isset($enabled[$page['name']])) return $enabled[$page['name']];
+  if (isset($page['Cond'])) $page['Cond'] = omni_fast_cond($page['Cond']);
   ob_start();
   try { return $enabled[$page['name']] = (bool)page_enabled($page); }
   finally { if (($out = trim(strip_tags(ob_get_clean()))) !== '') error_log("omnisearch: the Cond of {$page['name']} failed: $out"); }

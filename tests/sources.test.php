@@ -155,6 +155,9 @@ eq(omni_compose_url([], $cTree, fn() => true), '', 'Compose Manager not installe
 $switch = fn($name, $text) => omni_compose_needs_switch(['name' => $name, 'text' => $text]);
 eq([$switch('compose.manager', '<?php include "x";?>'), $switch('compose.manager', '<script src="/webGui/javascript/jquery.switchbutton.js">'), $switch('Docker', ''), omni_compose_needs_switch([])],
   [true, false, false, false], 'switch script: only for the Compose page that does not load it');
+$status = "exec('/etc/rc.d/rc.docker status | grep -v %s')";
+eq([omni_fast_cond("\$a && " . sprintf($status, '"not"') . ' && exec("b")'), omni_fast_cond(sprintf($status, 'not')), omni_fast_cond("exec('/etc/rc.d/rc.docker stop')")],
+  ["\$a && is_file('/var/run/dockerd.pid') && exec(\"b\")", "is_file('/var/run/dockerd.pid')", "exec('/etc/rc.d/rc.docker stop')"], 'the slow Docker status command, and nothing else, becomes a file check');
 $cRoot = '/boot/config/plugins/compose.manager/projects';
 eq([omni_compose_root([]), omni_compose_root(['PROJECTS_FOLDER' => '']), omni_compose_root(['PROJECTS_FOLDER' => '/mnt/user/stacks/'])], [$cRoot, $cRoot, '/mnt/user/stacks'],
   'projects folder: not set, empty, set');
