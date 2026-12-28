@@ -116,7 +116,8 @@ src/                     the plugin; installed to /usr/local/emhttp/plugins/omni
   Omnisearch.page        Settings → User Utilities → Omnisearch (/Settings/Omnisearch)
   default.cfg            default settings (overridden by /boot/config/plugins/omnisearch/omnisearch.cfg)
   include/index.php      builds the search list as JSON: reads Unraid's state, runs the sources, adds the favorites
-  include/lib-sources.php    one function per source; each turns Unraid's data into search items
+  include/sources/       one file per item type (container, vm, share, disk, user, page, setting); each turns Unraid's data into search items
+  include/lib-sources.php    loads the files in sources/, and has the functions that more than one source or index.php uses
   include/favorites.php  POST add / remove / move a favorite
   include/lib-favorites.php  favorites storage (load, save, id check, lock)
   include/lib-settings.php   list order and show/hide settings
@@ -189,7 +190,8 @@ With a cache, nothing is fetched until Omnisearch opens. Change the cache key if
 
 ### Adding a search source
 
-Write a function in `include/lib-sources.php` that turns Unraid's data into items, test it in
+Write a function in `include/sources/<type>.php` that turns Unraid's data into items, and add a `require_once` for a new
+file to `include/lib-sources.php`. Functions that more than one source uses go in `lib-sources.php`. Test the function in
 `tests/sources.test.php`, and add it to `$sources` in `include/index.php` under its item type. Each item:
 
 ```php
@@ -214,7 +216,7 @@ Two more fields:
 - `msg`: the prefix of the status strings, if it is not the id. A `docker` or `vm` action shows the strings
   `<prefix>Wait`, `<prefix>Done` and `<prefix>Failed` (Start with console uses the `vmStart...` strings).
 
-A type that needs a service is in `OMNI_SERVICES` (`lib-sources.php`), with the service's pid file. If the
+A type that needs a service is in `OMNI_SERVICES` (`include/lib-sources.php`), with the service's pid file. If the
 service is not running, the type is `unavailable`, and it needs a `<type>Unavailable` string.
 `tests/sources.test.php` checks that all these strings exist.
 
