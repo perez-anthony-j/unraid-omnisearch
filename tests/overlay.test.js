@@ -1010,6 +1010,8 @@ test('stacks: containers of a stack are together below its name', async () => {
   eq(list(), ['My Jobs', 'cron'], 'words from both names');
   t.type('jobs web');
   eq(list(), [], 'not if a word is in neither');
+  t.type('server web');
+  eq(list(), [], 'the order of the words is free only for a container of a stack');
   t.type('shop'); t.key('ArrowDown');
   eq(t.selected(), 'shop-web', 'the arrow keys follow the list');
 });
@@ -1019,6 +1021,13 @@ test('stacks: a better match in a stack brings the others to it', async () => {
   const t = boot({ cache: { items: [ct('db', 'x'), ct('db-two'), ct('x-old-db', 'x')], favorites: [] } });
   t.w.omnisearch.open(); t.type('db');
   eq(t.titles(), ['db', 'x-old-db', 'db-two'], 'one group, at the place of its best match');
+});
+
+test('stacks: two stacks with the same name are not mixed', async () => {
+  const ct = (name, stack) => item('container:' + name, name, { stack, stackName: 'Media' });
+  const t = boot({ cache: { items: [ct('a1', 'one'), ct('b1', 'two'), ct('a2', 'one')], favorites: [] } });
+  t.w.omnisearch.open(); t.type('media');
+  eq([t.titles(), t.w.document.querySelectorAll('.omni-parent-head').length], [['a1', 'a2', 'b1'], 2], 'one heading each');
 });
 
 const jumpBoot = (body, options = {}) => {

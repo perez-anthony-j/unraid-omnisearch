@@ -56,8 +56,8 @@ Omnisearch finds:
 Settings of the same page are together in the results, below the page. The search also uses the page name:
 "vpn address" finds the address settings on the VPN Manager pages.
 
-Containers of the same Compose stack are also together, below the name of the stack. This includes stacks that Compose
-Manager does not have, for example those of Dockge. The name of a stack finds its containers.
+Containers of the same Compose stack are together below the name of the stack. This also works for stacks that you made
+outside Compose Manager, for example in Dockge. Search for the name of a stack to find all its containers.
 
 Before Omnisearch stops a container or a VM, its row turns into a question. Push Enter to continue, or Esc to cancel.
 

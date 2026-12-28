@@ -123,27 +123,26 @@ foreach (['Immich', 'oauth2-proxy', 'far', 'a', 'b'] as $f) mkdir("$root2/$f", 0
 file_put_contents("$root2/oauth2-proxy/name", "OAuth & proxy\n");
 file_put_contents("$root2/far/indirect", "$far/\n");
 file_put_contents("$root2/a/indirect", $shared); file_put_contents("$root2/b/indirect", $shared);
-$raw = fn($name, $wd) => ['Names' => ["/$name"], 'Labels' => $wd === null ? [] : ['com.docker.compose.project.working_dir' => $wd]];
-$stacks = omni_compose_stacks([$raw('immich', "$root2/Immich"), $raw('oauth', "$root2/oauth2-proxy"), $raw('far', $far),
+$raw = fn($name, $wd) => ['Names' => ["/$name"], 'Labels' => $wd === null ? [] : ['com.docker.compose.project' => "p-$name", 'com.docker.compose.project.working_dir' => $wd]];
+$compose = omni_compose_containers([$raw('immich', "$root2/Immich"), $raw('oauth', "$root2/oauth2-proxy"), $raw('far', $far),
   $raw('shared', $shared), $raw('cli', '/root/x'), $raw('plain', null)], omni_compose_folders($root2));
-eq($stacks, ['immich' => ['folder' => 'Immich', 'name' => 'Immich'], 'oauth' => ['folder' => 'oauth2-proxy', 'name' => 'OAuth & proxy'],
-  'far' => ['folder' => 'far', 'name' => 'far']], 'stack from the working directory, not the project name; ambiguous and unknown ones left out');
+$stack = fn($project, $name, $folder) => ['project' => $project, 'name' => $name, 'folder' => $folder];
+eq($compose, ['immich' => $stack('p-immich', 'Immich', 'Immich'), 'oauth' => $stack('p-oauth', 'OAuth & proxy', 'oauth2-proxy'), 'far' => $stack('p-far', 'far', 'far'),
+  'shared' => $stack('p-shared', 'p-shared', null), 'cli' => $stack('p-cli', 'p-cli', null)],
+  'folder and name from the working directory; the project name and no folder for ambiguous and unknown stacks');
 // "1" sorts before its target and "z" after it.
 foreach (['1', 'one', 'two', 'z', 'self'] as $f) mkdir("$dir/claimed/$f", 0777, true);
 foreach (['1' => 'one', 'z' => 'two', 'self' => 'self'] as $f => $to) file_put_contents("$dir/claimed/$f/indirect", "$dir/claimed/$to");
 $claimed = omni_compose_folders("$dir/claimed");
 eq([$claimed["$dir/claimed/one"], $claimed["$dir/claimed/two"]], [null, null], "an indirect to another stack's folder is ambiguous in either order");
 eq($claimed["$dir/claimed/self"]['folder'], 'self', 'an indirect to its own folder is not');
-$comp = omni_containers([$ct('oauth'), $ct('plain')], ['oauth' => ['template' => $tpl]], '/Docker', $stacks, '/Docker/compose.manager');
+$comp = omni_containers([$ct('oauth'), $ct('plain')], ['oauth' => ['template' => $tpl]], '/Docker', '/Docker/compose.manager', $compose);
 eq($ids($comp[0]), ['logs', 'start', 'editCompose', 'editEnv'], 'compose container actions: no edit, also with a template');
 eq($act($comp[0], 'editEnv')['url'], '/Docker/compose.manager#omni-compose&folder=oauth2-proxy&name=OAuth+%26+proxy&file=env', 'the link names the stack and the file');
-eq($ids(omni_containers([$ct('oauth')], [], '/Docker', $stacks)[0]), ['logs', 'start'], 'no Compose page: no compose edit');
-$labelled = fn($name, $project) => ['Names' => ["/$name"], 'Labels' => $project === null ? [] : ['com.docker.compose.project' => $project]];
-$projects = omni_compose_projects([$labelled('oauth', 'oauth2-proxy'), $labelled('dockge', 'nexus'), $labelled('plain', null)], $stacks);
-eq($projects, ['oauth' => ['stack' => 'oauth2-proxy', 'stackName' => 'OAuth & proxy'], 'dockge' => ['stack' => 'nexus', 'stackName' => 'nexus']],
-  'stack of a container: the name in Compose Manager, or the Compose project name');
-$grouped = omni_containers([$ct('oauth'), $ct('plain')], [], '/Docker', [], '', $projects);
-eq([$grouped[0]['stackName'], isset($grouped[1]['stack'])], ['OAuth & proxy', false], 'only containers of a stack have one');
+eq($ids(omni_containers([$ct('oauth')], [], '/Docker', '', $compose)[0]), ['logs', 'start'], 'no Compose page: no compose edit');
+$dockge = omni_containers([$ct('cli')], ['cli' => ['template' => $tpl]], '/Docker', '/Docker/compose.manager', $compose)[0];
+eq([$ids($dockge), $dockge['stackName']], [['logs', 'start', 'edit'], 'p-cli'], 'a stack that Compose Manager does not have: a name, no compose edit');
+eq([$comp[0]['stack'], $comp[0]['stackName'], isset($comp[1]['stack'])], ['p-oauth', 'OAuth & proxy', false], 'only containers of a stack have one');
 $cSite = ['Compose' => ['name' => 'Compose'], 'compose.manager' => ['name' => 'compose.manager']];
 $cTree = omni_page_tree(['Docker' => 'Tasks', 'Compose' => 'Tasks', 'compose.manager' => 'Docker']);
 $cUrl = fn(array $on) => omni_compose_url($cSite, $cTree, fn($p) => in_array($p['name'], $on, true));

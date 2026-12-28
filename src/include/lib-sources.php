@@ -229,36 +229,28 @@ function omni_compose_folders(string $root): array {
   return $stacks;
 }
 
-function omni_compose_stacks(array $containers, array $folders): array {
-  $stacks = [];
+// The Compose stack of each container. Docker Compose labels the containers of every stack; only a stack that Compose Manager
+// has gets a folder.
+function omni_compose_containers(array $containers, array $folders): array {
+  $compose = [];
   foreach ($containers as $ct) {
-    $dir = rtrim($ct['Labels']['com.docker.compose.project.working_dir'] ?? '', '/');
-    if (isset($folders[$dir])) $stacks[ltrim($ct['Names'][0] ?? '', '/')] = $folders[$dir];
-  }
-  return $stacks;
-}
-
-// Docker Compose labels the containers of every stack, also of one that Compose Manager does not have.
-function omni_compose_projects(array $containers, array $stacks): array {
-  $projects = [];
-  foreach ($containers as $ct) {
-    $name = ltrim($ct['Names'][0] ?? '', '/');
     $project = $ct['Labels']['com.docker.compose.project'] ?? '';
-    if ($project !== '') $projects[$name] = ['stack' => $project, 'stackName' => $stacks[$name]['name'] ?? $project];
+    if ($project === '') continue;
+    $known = $folders[rtrim($ct['Labels']['com.docker.compose.project.working_dir'] ?? '', '/')] ?? null;
+    $compose[ltrim($ct['Names'][0] ?? '', '/')] = ['project' => $project, 'name' => $known['name'] ?? $project, 'folder' => $known['folder'] ?? null];
   }
-  return $projects;
+  return $compose;
 }
 
-function omni_compose_actions(array $stack, string $composeUrl): array {
-  $url = fn($file) => "$composeUrl#omni-compose&" . http_build_query($stack + ['file' => $file]);
+function omni_compose_actions(string $folder, string $name, string $composeUrl): array {
+  $url = fn($file) => "$composeUrl#omni-compose&" . http_build_query(['folder' => $folder, 'name' => $name, 'file' => $file]);
   return [omni_action('editCompose', 'editCompose', ['url' => $url('compose')]), omni_action('editEnv', 'editEnv', ['url' => $url('env')])];
 }
 
-function omni_containers(array $containers, array $info, string $dockerUrl = '/Docker', array $stacks = [], string $composeUrl = '',
-    array $projects = []): array {
+function omni_containers(array $containers, array $info, string $dockerUrl = '/Docker', string $composeUrl = '', array $compose = []): array {
   $items = [];
   foreach ($containers as $ct) {
-    $name = $ct['Name']; $tpl = $info[$name] ?? [];
+    $name = $ct['Name']; $tpl = $info[$name] ?? []; $stack = $compose[$name] ?? null;
     $running = !empty($ct['Running']);
     $url = $tpl['url'] ?? '';
     if (!preg_match('#^https?://#i', $url)) $url = '';
@@ -269,14 +261,14 @@ function omni_containers(array $containers, array $info, string $dockerUrl = '/D
       omni_action('console', 'console', ['terminal' => ['docker', $name, $shell]]),
       omni_action('stop', 'stop', ['docker' => 'stop', 'confirm' => 'stopConfirm']));
     else $actions[] = omni_action('start', 'start', ['docker' => 'start']);
-    if ($composeUrl !== '' && isset($stacks[$name])) array_push($actions, ...omni_compose_actions($stacks[$name], $composeUrl));
+    if ($composeUrl !== '' && isset($stack['folder'])) array_push($actions, ...omni_compose_actions($stack['folder'], $stack['name'], $composeUrl));
     elseif (!empty($tpl['template']))
       $actions[] = omni_action('edit', 'edit', ['url' => "$dockerUrl/UpdateContainer?xmlTemplate=edit:" . omni_query($tpl['template'])]);
     $items[] = [
       'type' => 'container', 'id' => "container:$name", 'title' => $name,
       'subtitle' => $ct['Image'], 'icon' => $tpl['icon'] ?? '', 'url' => $url,
       'cid' => $ct['Id'], 'state' => $running ? 'running' : 'stopped', 'actions' => $actions,
-    ] + ($projects[$name] ?? []);
+    ] + ($stack ? ['stack' => $stack['project'], 'stackName' => $stack['name']] : []);
   }
   return $items;
 }

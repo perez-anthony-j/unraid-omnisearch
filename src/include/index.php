@@ -55,9 +55,10 @@ $omniUrl = fn($page, $default) => omni_page_url($omniTree, $page, $default);
 $omniComposeUrl = omni_compose_url($site, $omniTree, 'omni_page_enabled');
 function omni_container_index(string $dockerUrl, string $composeUrl): array {
   $docker = new DockerClient();
-  $raw = $docker->getDockerJSON('/containers/json?all=1') ?: []; // getDockerContainers() leaves out the labels.
-  $stacks = $composeUrl !== '' ? omni_compose_stacks($raw, omni_compose_folders(omni_compose_root(parse_plugin_cfg('compose.manager')))) : [];
-  return omni_containers($docker->getDockerContainers(), (new DockerTemplates())->getAllInfo(), $dockerUrl, $stacks, $composeUrl, omni_compose_projects($raw, $stacks));
+  $folders = $composeUrl !== '' ? omni_compose_folders(omni_compose_root(parse_plugin_cfg('compose.manager'))) : [];
+  // getDockerContainers() reads the same list, but gives the project name only for containers of Compose Manager.
+  $compose = omni_compose_containers($docker->getDockerJSON('/containers/json?all=1') ?: [], $folders);
+  return omni_containers($docker->getDockerContainers(), (new DockerTemplates())->getAllInfo(), $dockerUrl, $composeUrl, $compose);
 }
 $sources = [
   'container' => fn() => omni_container_index($omniUrl('Docker', '/Docker'), $omniComposeUrl),
