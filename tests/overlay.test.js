@@ -1030,6 +1030,13 @@ test('stacks: two stacks with the same name are not mixed', async () => {
   eq([t.titles(), t.w.document.querySelectorAll('.omni-parent-head').length], [['a1', 'a2', 'b1'], 2], 'one heading each');
 });
 
+test('stacks: a stack with the name of an object property', async () => {
+  const ct = name => item('container:' + name, name, { stack: 'constructor', stackName: 'constructor' });
+  const t = boot({ cache: { items: [ct('a'), ct('b')], favorites: [] } });
+  t.w.omnisearch.open(); t.type('constructor');
+  eq(t.titles(), ['a', 'b'], 'it is a group like the others');
+});
+
 const jumpBoot = (body, options = {}) => {
   const t = boot({ body, ...options });
   t.scrolled = [];

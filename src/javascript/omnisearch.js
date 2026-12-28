@@ -382,13 +382,13 @@
     return it.stack ? { id: it.stack, name: it.stackName } : null;
   }
   function searchGroups(found) {
-    const groups = [], byParent = {};
+    const groups = [], byParent = new Map(); // Not an object: a stack can have the name "constructor".
     found.forEach(it => {
       const parent = parentOf(it), key = parent ? parent.id : it.id;
-      if (parent && byParent[key]) { byParent[key].items.push(it); return; }
+      if (parent && byParent.has(key)) { byParent.get(key).items.push(it); return; }
       const group = { head: parent ? heading(parent.name).addClass('omni-parent-head') : null, items: [it] };
       groups.push(group);
-      if (!byParent[key]) byParent[key] = group;
+      if (!byParent.has(key)) byParent.set(key, group);
     });
     return groups;
   }
