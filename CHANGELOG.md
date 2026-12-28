@@ -3,6 +3,29 @@
 Versions are release dates (`YYYY.MM.DD`, with a letter for a second release on one day): Unraid compares
 plugin versions as text. Each release's section becomes its change notes in Unraid's plugin manager.
 
+## 2026.12.28
+
+- Containers of the same Compose stack are together in the results, below the name of the stack, for example
+  "Compose › media". Search for that name to find them. This also works for stacks that Compose Manager does not have,
+  for example those of Dockge.
+- Containers without an icon show the Docker icon, not a question mark.
+- In the search box, the icons of pages all have the same size and color. The webGui does not change.
+- Auto Start is saved on the page of the original Compose Manager that Edit YAML and Edit ENV open.
+- Added Edit for containers that have an Unraid template.
+- Added Edit YAML and Edit ENV for containers of a Compose Manager stack. They open the file in the editor of
+  Compose Manager.
+- The search list updates faster.
+- Moving over the results with the pointer or the arrow keys is faster.
+- The page behind the search box is darker and has a stronger blur.
+- New setting: Background blur. Select No if the search box is slow, for example if the browser does not use the graphics card.
+- Added the setting Replace the Unraid search. If you select Yes, the search icon of Unraid and Ctrl+K (Cmd+K on a Mac)
+  open Omnisearch. The default is No.
+- Added the settings on the webGui pages to the search, for example "Docker PID Limit". Select one to go to it on its
+  page. Omnisearch opens the correct tab and collapsed sections, and marks the setting.
+- Settings of the same page are together in the results, below the page.
+- If a page hides the selected setting, for example because its advanced view is off, a notice says where the setting is.
+- The names of network interface pages show correctly, for example "Interface eth0" and not "_(Interface)_ eth0".
+
 ## 2026.12.26
 
 - Added a search button for phones and tablets, next to the Back To Top arrow. To hide it, use Mobile search
