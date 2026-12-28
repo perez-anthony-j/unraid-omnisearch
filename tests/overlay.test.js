@@ -1041,6 +1041,16 @@ test('stacks: a stack with the name of an object property', async () => {
   eq(t.titles(), ['a', 'b'], 'it is a group like the others');
 });
 
+test('an icon image that does not load: the Docker icon for a container', async () => {
+  const items = [item('container:a', 'a one', { icon: '/gone.png' }), item('page:a', 'a two', { icon: '/gone.png' })];
+  const t = boot({ cache: { items, favorites: [] } });
+  t.w.omnisearch.open(); t.type('a');
+  const icons = () => [...t.w.document.querySelectorAll('.omni-icon')].map(e => e.innerHTML);
+  eq(icons(), ['<img alt="" src="/gone.png">', '<img alt="" src="/gone.png">'], 'the images first');
+  t.w.document.querySelectorAll('.omni-icon img').forEach(img => img.dispatchEvent(new t.w.Event('error')));
+  eq(icons(), ['<i class="icon-docker"></i>', '<img alt="" src="/gone.png">'], 'only the container changes');
+});
+
 const jumpBoot = (body, options = {}) => {
   const t = boot({ body, ...options });
   t.scrolled = [];

@@ -419,7 +419,7 @@
     const $icon = $('<span class="omni-icon">');
     const iconClass = safeIconClass(it.icon), image = !iconClass && safeImage(it.icon);
     if (iconClass) $icon.append($('<i>').addClass(iconClass.startsWith('fa-') ? 'fa ' + iconClass : iconClass));
-    else if (image) $icon.append($('<img alt="">').attr('src', image));
+    else if (image) $icon.append($('<img alt="">').on('error', () => { if (it.type === 'container') $icon.html('<i class="icon-docker"></i>'); }).attr('src', image));
     const $text = $('<span class="omni-text">').append($('<span class="omni-title">').text(it.title));
     const showActs = i === selected && acts.length > 1;
     if (showActs) $li.attr('title', it.subtitle || '');

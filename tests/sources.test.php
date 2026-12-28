@@ -110,6 +110,9 @@ eq($ids($cts[1]), ['logs', 'start'], 'stopped container actions');
 eq($act($cts[0], 'console')['terminal'], ['docker', 'plex', 'bash'], 'console opens a terminal with the shell');
 eq([$act($cts[0], 'stop')['docker'], $act($cts[0], 'stop')['confirm']], ['stop', 'stopConfirm'], 'stop asks first');
 eq($cts[1]['url'], '', 'a WebUI that is not http(s) is dropped');
+$icons = ['own' => ['icon' => '/state/plugins/dynamix.docker.manager/images/own-icon.png'], 'none' => ['icon' => '/plugins/dynamix.docker.manager/images/question.png'], 'empty' => ['icon' => '']];
+eq(array_column(omni_containers(array_map(fn($n) => ['Name' => $n, 'Image' => 'x', 'Id' => '1'], ['own', 'none', 'empty', 'unknown']), $icons), 'icon'),
+  ['/state/plugins/dynamix.docker.manager/images/own-icon.png', 'icon-docker', 'icon-docker', 'icon-docker'], 'the Docker icon in place of the question mark of Unraid');
 $evil = omni_containers([['Name' => 'x', 'Running' => true, 'Image' => 'x', 'Id' => '1']], ['x' => ['shell' => 'sh; rm -rf /']]);
 eq($act($evil[0], 'console')['terminal'][2], 'sh', 'a shell that is not a plain command name is replaced by sh');
 $tpl = '/boot/config/plugins/dockerMan/templates-user/my-plex app.xml';

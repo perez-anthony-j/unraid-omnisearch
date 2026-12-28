@@ -247,6 +247,11 @@ function omni_compose_actions(string $folder, string $name, string $composeUrl):
   return [omni_action('editCompose', 'editCompose', ['url' => $url('compose')]), omni_action('editEnv', 'editEnv', ['url' => $url('env')])];
 }
 
+// getAllInfo() in Unraid's DockerClient.php gives question.png for a container without an icon.
+function omni_container_icon(string $icon): string {
+  return $icon === '' || str_ends_with($icon, '/dynamix.docker.manager/images/question.png') ? 'icon-docker' : $icon;
+}
+
 function omni_containers(array $containers, array $info, string $dockerUrl = '/Docker', string $composeUrl = '', array $compose = []): array {
   $items = [];
   foreach ($containers as $ct) {
@@ -266,7 +271,7 @@ function omni_containers(array $containers, array $info, string $dockerUrl = '/D
       $actions[] = omni_action('edit', 'edit', ['url' => "$dockerUrl/UpdateContainer?xmlTemplate=edit:" . omni_query($tpl['template'])]);
     $items[] = [
       'type' => 'container', 'id' => "container:$name", 'title' => $name,
-      'subtitle' => $ct['Image'], 'icon' => $tpl['icon'] ?? '', 'url' => $url,
+      'subtitle' => $ct['Image'], 'icon' => omni_container_icon((string)($tpl['icon'] ?? '')), 'url' => $url,
       'cid' => $ct['Id'], 'state' => $running ? 'running' : 'stopped', 'actions' => $actions,
     ] + ($stack ? ['stack' => $stack['project'], 'stackName' => $stack['name']] : []);
   }
