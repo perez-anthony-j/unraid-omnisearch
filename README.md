@@ -97,6 +97,7 @@ On **Settings → User Utilities → Omnisearch**:
 | Keyboard shortcut | Click, then push the new keys | Opens and closes Omnisearch. |
 | Replace the Unraid search | Yes, No (default) | The search icon of Unraid and Ctrl+K (Cmd+K on a Mac) open Omnisearch. No Unraid file changes. |
 | Mobile search button | Yes, No | Shows a search button next to the Back To Top arrow on phones and tablets. |
+| Background blur | Yes (default), No | Blurs the page behind the search box. Slow if the browser does not use the graphics card. |
 | Display order | List: eye (show / hide), up and down arrows | The lists that show in an empty search box, and their order. Enter in an empty search box opens the first item of the top list. A hidden list keeps its position. Hiding Favorites also removes the stars (the saved favorites stay). Hiding Recent stops the record of opened items. |
 
 To change the shortcut, open **Settings → User Utilities → Omnisearch**, or click the cog in the search box.
@@ -245,8 +246,8 @@ shows only image URLs and plain icon classes as icons, and opens only the Docker
   which expects the container **ID**.
 - `DockerClient.php` and `libvirt_helpers.php` must be loaded at file scope: they set globals their functions read.
 - The page list uses Unraid's own `build_pages()` and `page_enabled()`, with the state that `template.php` loads,
-  so a page's `Cond=` hides it here as in the menu. Some `Cond=` expressions run commands; this is most of the
-  time that `index.php` takes (about 0.75 s), which the browser cache hides.
+  so a page's `Cond=` hides it here as in the menu. `omni_fast_cond()` replaces the slow
+  `rc.docker status` of Compose Manager with a check of Docker's pid file.
 - VM actions reuse `dynamix.vm.manager/include/VMajax.php`, as the VMs tab does.
 - Compose Manager has no link to its editor. Edit YAML and Edit ENV open its page with the stack in the URL hash, and
   `openComposeEditor()` calls Compose Manager's functions: `openEditorModalByProject()` (Compose Manager Plus), or

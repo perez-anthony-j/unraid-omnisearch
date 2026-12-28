@@ -11,7 +11,7 @@
   --omni-warn:        var(--orange-300, #e68a00);
   --omni-running:     var(--green-200, #33cc33);
   --omni-stopped:     var(--gray-500, #808080);
-  --omni-backdrop:    color-mix(in srgb, var(--gray-900, #000) 50%, transparent);
+  --omni-backdrop:    color-mix(in srgb, var(--gray-900, #000) 65%, transparent);
   --omni-shadow:      0 20px 60px color-mix(in srgb, var(--gray-900, #000) 40%, transparent);
 }
 
@@ -27,9 +27,11 @@
 /* Never id="omnisearch": the Plugins page already uses it for this plugin's table row. */
 #omni-overlay {
   position: fixed; inset: 0; z-index: 100000;
-  background: var(--omni-backdrop); backdrop-filter: blur(2px);
+  background: var(--omni-backdrop); contain: layout paint style;
   font-family: inherit;
 }
+/* In software rendering, 2px is slower than 8px. */
+#omni-overlay.omni-blur { backdrop-filter: blur(8px); }
 #omni-overlay .omni-box {
   position: absolute; top: 18vh; left: 50%; transform: translateX(-50%);
   width: min(640px, 92vw); max-height: 64vh; display: flex; flex-direction: column;

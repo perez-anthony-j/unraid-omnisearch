@@ -31,6 +31,7 @@ foreach (glob("$docroot/plugins/*", GLOB_ONLYDIR) as $omniPlugin)
 function omni_page_enabled(array $page): bool {
   static $enabled = [];
   if (isset($enabled[$page['name']])) return $enabled[$page['name']];
+  if (isset($page['Cond'])) $page['Cond'] = omni_fast_cond($page['Cond']);
   ob_start();
   try { return $enabled[$page['name']] = (bool)page_enabled($page); }
   finally { if (($out = trim(strip_tags(ob_get_clean()))) !== '') error_log("omnisearch: the Cond of {$page['name']} failed: $out"); }
@@ -53,12 +54,20 @@ if (!in_array('vm', $unavailable, true)) require_once "$docroot/plugins/dynamix.
 
 $omniUrl = fn($page, $default) => omni_page_url($omniTree, $page, $default);
 $omniComposeUrl = omni_compose_url($site, $omniTree, 'omni_page_enabled');
+// getAllInfo() reads every template again for each missing link. A null link is looked up again the next time.
+function omni_docker_templates(): DockerTemplates {
+  return new class extends DockerTemplates {
+    public function getTemplateValue($repository, $field, ...$rest) {
+      return in_array($field, ['Registry', 'Support', 'Project', 'DonateLink', 'ReadMe'], true) ? null : parent::getTemplateValue($repository, $field, ...$rest);
+    }
+  };
+}
 function omni_container_index(string $dockerUrl, string $composeUrl): array {
   $docker = new DockerClient();
   $folders = $composeUrl !== '' ? omni_compose_folders(omni_compose_root(parse_plugin_cfg('compose.manager'))) : [];
   // getDockerContainers() reads the same list, but gives the project name only for containers of Compose Manager.
   $compose = omni_compose_containers($docker->getDockerJSON('/containers/json?all=1') ?: [], $folders);
-  return omni_containers($docker->getDockerContainers(), (new DockerTemplates())->getAllInfo(), $dockerUrl, $composeUrl, $compose);
+  return omni_containers($docker->getDockerContainers(), omni_docker_templates()->getAllInfo(), $dockerUrl, $composeUrl, $compose);
 }
 $sources = [
   'container' => fn() => omni_container_index($omniUrl('Docker', '/Docker'), $omniComposeUrl),

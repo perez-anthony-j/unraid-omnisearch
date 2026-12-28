@@ -1,0 +1,4 @@
+- The search list updates faster.
+- Moving over the results with the pointer or the arrow keys is faster.
+- The page behind the search box is darker and has a stronger blur.
+- New setting: Background blur. Select No if the search box is slow, for example if the browser does not use the graphics card.

@@ -319,7 +319,7 @@
   }
 
   function build() {
-    $overlay = $('<div id="omni-overlay" role="dialog">').attr('aria-label', t('search')).hide();
+    $overlay = $('<div id="omni-overlay" role="dialog">').attr('aria-label', t('search')).toggleClass('omni-blur', Boolean(cfg.blur)).hide();
     const $box = $('<div class="omni-box">').appendTo($overlay);
     $input = $('<input class="omni-input" type="text" autocomplete="off" spellcheck="false">').attr('placeholder', t('placeholder')).appendTo($box);
     $list = $('<ul class="omni-results" role="listbox">').appendTo($box);
@@ -411,20 +411,24 @@
     return $li.on('mousedown', e => e.preventDefault());
   }
 
-  function row(it, i, parent) {
-    if (asking && asking.it.id === it.id) return askRow(it, i);
-    const acts = resultActs[i], fav = isFav(it.id);
-    const $li = $('<li class="omni-item" role="option">').toggleClass('omni-selected', i === selected)
-      .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(parent));
+  function iconOf(it) {
     const $icon = $('<span class="omni-icon">'), glyph = name => $('<i class="omni-glyph">').addClass(name.startsWith('fa-') ? 'fa ' + name : name);
     const iconClass = safeIconClass(it.icon), image = !iconClass && safeImage(it.icon);
     if (iconClass) $icon.append(glyph(iconClass));
     else if (image) $icon.append($('<img alt="">').on('error', () => { if (it.type === 'container') $icon.empty().append(glyph('icon-docker')); }).attr('src', image));
+    return $icon;
+  }
+  function row(i, $drawnIcon) {
+    const it = results[i];
+    if (asking && asking.it.id === it.id) return askRow(it, i);
+    const acts = resultActs[i], fav = isFav(it.id), parent = $input.val().trim() ? parentOf(it) : null;
+    const $li = $('<li class="omni-item" role="option">').toggleClass('omni-selected', i === selected)
+      .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(parent));
     const $text = $('<span class="omni-text">').append($('<span class="omni-title">').text(it.title));
     const showActs = i === selected && acts.length > 1;
     if (showActs) $li.attr('title', it.subtitle || '');
     else if (!parent || parent.name !== it.subtitle) $text.append($('<span class="omni-sub">').text(it.subtitle || ''));
-    $li.append($icon, $text);
+    $li.append($drawnIcon && $drawnIcon.length ? $drawnIcon : iconOf(it), $text);
     if (it.state) $li.append($('<span class="omni-state">').addClass('omni-state-' + it.state).text(t(it.state)));
     if (SHOW_FAV) $('<button type="button" class="omni-star">').toggleClass('omni-star-on', fav)
       .attr({ title: t(fav ? 'favRemove' : 'favAdd'), 'aria-label': t(fav ? 'favRemove' : 'favAdd') })
@@ -439,17 +443,31 @@
       $text.append($acts);
     }
     // mousemove: mouseenter also fires when the list redraws under a still pointer.
-    return $li.on('mousemove', () => { if (!touching() && !asking && selected !== i) { selected = i; actionSel = 0; render($input.val()); } })
+    return $li.on('mousemove', () => { if (!touching() && !asking && selected !== i) select(i); })
       .on('mousedown', e => {
         e.preventDefault();
         if (touching() && acts.length !== 1) {
-          if (i !== selected) { cancelAsk(false); selected = i; actionSel = 0; render($input.val()); }
+          if (i !== selected) { cancelAsk(false); select(i); }
           return;
         }
         if (acts.length) run(it, acts[0]);
       });
   }
 
+  function select(i, act = 0) {
+    const old = selected, $rows = $list.children('.omni-item');
+    selected = i; actionSel = act;
+    new Set([old, i]).forEach(n => {
+      const $drawn = $rows.eq(n);
+      if (results[n]) $drawn.replaceWith(row(n, $drawn.find('.omni-icon')));
+    });
+  }
+  // Not for the pointer: scrollIntoView forces a layout.
+  function selectByKey(i, act) { select(i, act); scrollToActiveAction(); }
+  function scrollToActiveAction() {
+    const active = $list.find('.omni-action.omni-active')[0];
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   function render(query) {
     const empty = !query.trim();
     const groups = empty ? emptyGroups() : searchGroups(search(query));
@@ -463,10 +481,9 @@
     let n = 0;
     groups.forEach(g => {
       if (g.head && g.items.length) $list.append(g.head);
-      g.items.forEach(it => $list.append(row(it, n++, empty ? null : parentOf(it))));
+      g.items.forEach(() => $list.append(row(n++)));
     });
-    const active = $list.find('.omni-action.omni-active')[0];
-    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    scrollToActiveAction();
     const waiting = loading && !items.length;
     if (waiting) return;
     const none = !results.length, canReplaceStatus = statusIsHint() || !statusKind;
@@ -491,16 +508,14 @@
     }
     switch (e.key) {
       case 'Escape': e.preventDefault(); close(); return;
-      case 'ArrowDown': e.preventDefault(); selected = Math.min(selected + 1, results.length - 1); actionSel = 0; break;
-      case 'ArrowUp': e.preventDefault(); selected = Math.max(selected - 1, 0); actionSel = 0; break;
+      case 'ArrowDown': e.preventDefault(); selectByKey(Math.max(0, Math.min(selected + 1, results.length - 1))); return;
+      case 'ArrowUp': e.preventDefault(); selectByKey(Math.max(selected - 1, 0)); return;
       case 'ArrowRight': if (!acts.length || $input[0].selectionStart < $input.val().length) return;
-        e.preventDefault(); actionSel = Math.min(actionSel + 1, acts.length - 1); break;
+        e.preventDefault(); selectByKey(selected, Math.min(actionSel + 1, acts.length - 1)); return;
       case 'ArrowLeft': if (!it || actionSel === 0) return;
-        e.preventDefault(); actionSel--; break;
+        e.preventDefault(); selectByKey(selected, actionSel - 1); return;
       case 'Enter': e.preventDefault(); if (it && acts.length) run(it, acts[actionSel]); return;
-      default: return;
     }
-    render($input.val());
   }
 
   const STATUS_ICONS = { busy: 'fa-circle-o-notch fa-spin', done: 'fa-check', warn: 'fa-exclamation-triangle', error: 'fa-times-circle' };
