@@ -6,6 +6,12 @@ function omni_compose_url(array $site, array $tree, callable $enabled): string {
   return '';
 }
 
+// The page of the original Compose Manager uses Unraid's switch script but does not load it: opened without the Docker page,
+// it stops with an error and does not save a change of Auto Start.
+function omni_compose_needs_switch(array $page): bool {
+  return ($page['name'] ?? '') === 'compose.manager' && !str_contains((string)($page['text'] ?? ''), 'jquery.switchbutton.js');
+}
+
 // The settings page of Compose Manager can save the folder empty.
 function omni_compose_root(array $cfg): string {
   return rtrim(($cfg['PROJECTS_FOLDER'] ?? '') ?: '/boot/config/plugins/compose.manager/projects', '/');

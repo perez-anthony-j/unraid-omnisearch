@@ -249,6 +249,8 @@ shows only image URLs and plain icon classes as icons, and opens only the Docker
   (`sessionStorage` remembers it for one page load, 10 seconds at most), because any site can link to that hash. A Compose Manager update can break this.
   Omnisearch shows a message when the function is missing or, in the original, when the stack is not on the page. It
   cannot detect other failures: the functions do not report them.
+- The page of the original Compose Manager uses Unraid's switch script but does not load it. `OmnisearchButton.page` loads
+  it on that page only. Without it, a change of Auto Start is not saved there.
 - `DockerTemplates::getAllInfo()` resolves WebUI URLs (`[IP]`, `[PORT:x]`) and icons like the Docker tab.
 
 ### Translations

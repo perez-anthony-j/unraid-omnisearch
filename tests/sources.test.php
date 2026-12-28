@@ -152,6 +152,9 @@ $cUrl = fn(array $on) => omni_compose_url($cSite, $cTree, fn($p) => in_array($p[
 eq([$cUrl(['Compose', 'compose.manager']), $cUrl(['Compose']), $cUrl(['compose.manager']), $cUrl([])], ['/Compose', '/Compose', '/Docker/compose.manager', ''],
   'Compose page: both, one disabled, the other disabled, neither enabled');
 eq(omni_compose_url([], $cTree, fn() => true), '', 'Compose Manager not installed: no page');
+$switch = fn($name, $text) => omni_compose_needs_switch(['name' => $name, 'text' => $text]);
+eq([$switch('compose.manager', '<?php include "x";?>'), $switch('compose.manager', '<script src="/webGui/javascript/jquery.switchbutton.js">'), $switch('Docker', ''), omni_compose_needs_switch([])],
+  [true, false, false, false], 'switch script: only for the Compose page that does not load it');
 $cRoot = '/boot/config/plugins/compose.manager/projects';
 eq([omni_compose_root([]), omni_compose_root(['PROJECTS_FOLDER' => '']), omni_compose_root(['PROJECTS_FOLDER' => '/mnt/user/stacks/'])], [$cRoot, $cRoot, '/mnt/user/stacks'],
   'projects folder: not set, empty, set');
