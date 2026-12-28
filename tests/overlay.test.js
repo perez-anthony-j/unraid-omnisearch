@@ -775,6 +775,22 @@ test('the pointer selects a row, which shows its actions', async () => {
   eq(t.w.terminals, [['docker', 'plex', '.log']], 'the clicked action runs');
 });
 
+test('moving the selection draws only the rows that change, and keeps their icons', async () => {
+  const items = ['row a', 'row b', 'row c', 'row d'].map(n => item('container:' + n, n, { state: 'running', cid: n, icon: '/x.png', actions: CT_ACTIONS }));
+  const t = boot({ cache: { items, favorites: [] } });
+  t.w.omnisearch.open();
+  t.type('row');
+  const rows = () => [...t.w.document.querySelectorAll('#omni-overlay .omni-item')];
+  const before = rows(), icons = before.map(r => r.querySelector('.omni-icon')), titles = t.titles();
+  eq([before.length, icons.every(Boolean)], [4, true], 'four rows with icons');
+  before[2].dispatchEvent(new t.w.MouseEvent('mousemove', { bubbles: true }));
+  eq(rows().map((r, i) => r === before[i]), before.map((r, i) => i !== 0 && i !== 2), 'pointer: only the old and the new row');
+  t.key('ArrowDown');
+  eq(rows().map(r => r.classList.contains('omni-selected')), before.map((r, i) => i === 3), 'key: one selected row');
+  ok(rows()[1] === before[1], 'key: the other rows stay');
+  eq([rows().every((r, i) => r.querySelector('.omni-icon') === icons[i]), t.titles()], [true, titles], 'icons and order stay');
+});
+
 test('recent: a hidden list records nothing', async () => {
   const t = boot({ cache: { items: ITEMS, favorites: [] }, cfg: { recent: false } });
   t.w.omnisearch.open();

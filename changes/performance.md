@@ -1,1 +1,2 @@
 - The search list updates faster.
+- Moving over the results with the pointer or the arrow keys is faster.

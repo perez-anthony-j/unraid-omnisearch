@@ -439,17 +439,33 @@
       $text.append($acts);
     }
     // mousemove: mouseenter also fires when the list redraws under a still pointer.
-    return $li.on('mousemove', () => { if (!touching() && !asking && selected !== i) { selected = i; actionSel = 0; render($input.val()); } })
+    return $li.on('mousemove', () => { if (!touching() && !asking && selected !== i) select(i); })
       .on('mousedown', e => {
         e.preventDefault();
         if (touching() && acts.length !== 1) {
-          if (i !== selected) { cancelAsk(false); selected = i; actionSel = 0; render($input.val()); }
+          if (i !== selected) { cancelAsk(false); select(i); }
           return;
         }
         if (acts.length) run(it, acts[0]);
       });
   }
 
+  // Draws only the rows that change, and keeps their icons: a fast pointer crosses many rows.
+  function select(i, act = 0) {
+    const old = selected, $rows = $list.children('.omni-item');
+    selected = i; actionSel = act;
+    new Set([old, i]).forEach(n => {
+      if (!results[n]) return;
+      const $old = $rows.eq(n), $icon = $old.find('.omni-icon'), $new = row(results[n], n, $input.val().trim() ? parentOf(results[n]) : null);
+      if ($icon.length) $new.find('.omni-icon').replaceWith($icon);
+      $old.replaceWith($new);
+    });
+    showActiveAction();
+  }
+  function showActiveAction() {
+    const active = $list.find('.omni-action.omni-active')[0];
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
   function render(query) {
     const empty = !query.trim();
     const groups = empty ? emptyGroups() : searchGroups(search(query));
@@ -465,8 +481,7 @@
       if (g.head && g.items.length) $list.append(g.head);
       g.items.forEach(it => $list.append(row(it, n++, empty ? null : parentOf(it))));
     });
-    const active = $list.find('.omni-action.omni-active')[0];
-    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    showActiveAction();
     const waiting = loading && !items.length;
     if (waiting) return;
     const none = !results.length, canReplaceStatus = statusIsHint() || !statusKind;
@@ -491,16 +506,14 @@
     }
     switch (e.key) {
       case 'Escape': e.preventDefault(); close(); return;
-      case 'ArrowDown': e.preventDefault(); selected = Math.min(selected + 1, results.length - 1); actionSel = 0; break;
-      case 'ArrowUp': e.preventDefault(); selected = Math.max(selected - 1, 0); actionSel = 0; break;
+      case 'ArrowDown': e.preventDefault(); select(Math.max(0, Math.min(selected + 1, results.length - 1))); return;
+      case 'ArrowUp': e.preventDefault(); select(Math.max(selected - 1, 0)); return;
       case 'ArrowRight': if (!acts.length || $input[0].selectionStart < $input.val().length) return;
-        e.preventDefault(); actionSel = Math.min(actionSel + 1, acts.length - 1); break;
+        e.preventDefault(); select(selected, Math.min(actionSel + 1, acts.length - 1)); return;
       case 'ArrowLeft': if (!it || actionSel === 0) return;
-        e.preventDefault(); actionSel--; break;
+        e.preventDefault(); select(selected, actionSel - 1); return;
       case 'Enter': e.preventDefault(); if (it && acts.length) run(it, acts[actionSel]); return;
-      default: return;
     }
-    render($input.val());
   }
 
   const STATUS_ICONS = { busy: 'fa-circle-o-notch fa-spin', done: 'fa-check', warn: 'fa-exclamation-triangle', error: 'fa-times-circle' };
