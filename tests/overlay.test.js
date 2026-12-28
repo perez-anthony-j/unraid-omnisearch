@@ -816,7 +816,7 @@ test('icons: only images and plain icon classes', async () => {
   t.w.omnisearch.open();
   t.type('v');
   const shown = [...t.w.document.querySelectorAll('#omni-overlay .omni-icon')].map(e => e.innerHTML);
-  eq(shown, ['', '', '', '', '<i class="fa fa-windows"></i>', '<img alt="" src="/plugins/x.png">'], 'icons');
+  eq(shown, ['', '', '', '', '<i class="omni-glyph fa fa-windows"></i>', '<img alt="" src="/plugins/x.png">'], 'icons');
 });
 
 test('only the Docker terminal can be opened', async () => {
@@ -1048,7 +1048,7 @@ test('an icon image that does not load: the Docker icon for a container', async 
   const icons = () => [...t.w.document.querySelectorAll('.omni-icon')].map(e => e.innerHTML);
   eq(icons(), ['<img alt="" src="/gone.png">', '<img alt="" src="/gone.png">'], 'the images first');
   t.w.document.querySelectorAll('.omni-icon img').forEach(img => img.dispatchEvent(new t.w.Event('error')));
-  eq(icons(), ['<i class="icon-docker"></i>', '<img alt="" src="/gone.png">'], 'only the container changes');
+  eq(icons(), ['<i class="omni-glyph icon-docker"></i>', '<img alt="" src="/gone.png">'], 'only the container changes');
 });
 
 const jumpBoot = (body, options = {}) => {
@@ -1268,6 +1268,19 @@ test('jump: does not wait for an animation that never ends', async () => {
   eq(t.scrolled, [], 'waits first');
   t.wait(400);
   eq(t.scrolled, ['Port:'], 'then goes to the setting');
+});
+
+test('the styles change only Omnisearch, not the webGui', async () => {
+  const w = new JSDOM('<style></style>').window, style = w.document.querySelector('style');
+  style.textContent = fs.readFileSync(path.join(PLUGIN, 'styles/omnisearch.css'), 'utf8');
+  const rules = list => [...list].flatMap(r => r.selectorText ? [r] : r.media ? rules(r.cssRules) : []);
+  const all = rules(style.sheet.cssRules), roots = all.filter(r => r.selectorText === ':root');
+  const selectors = all.filter(r => !roots.includes(r)).flatMap(r => r.selectorText.split(/,(?![^(]*\))/)).map(s => s.trim());
+  ok(selectors.length > 100, 'the selectors are read: ' + selectors.length);
+  // The last part of a selector is the element that it changes.
+  eq(selectors.filter(s => !/^#(omni-overlay|omnisearch-settings)\b/.test(s) && !/^\.omnisearch-/.test(s) && !/\.omnisearch-/.test(s.split(/[\s>~+]+/).pop())), [], 'each one is limited to Omnisearch');
+  eq(roots.flatMap(r => Array.from(r.style)).filter(name => !name.startsWith('--omni-')), [], ':root has only our variables');
+  eq(selectors.filter(s => /\[class/.test(s)), [], 'none finds an element by a part of a class name');
 });
 
 test('every string key the script uses exists in en_US.json', async () => {

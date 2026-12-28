@@ -416,10 +416,10 @@
     const acts = resultActs[i], fav = isFav(it.id);
     const $li = $('<li class="omni-item" role="option">').toggleClass('omni-selected', i === selected)
       .toggleClass('omni-missing', it.type === 'missing').toggleClass('omni-nested', Boolean(parent));
-    const $icon = $('<span class="omni-icon">');
+    const $icon = $('<span class="omni-icon">'), glyph = name => $('<i class="omni-glyph">').addClass(name.startsWith('fa-') ? 'fa ' + name : name);
     const iconClass = safeIconClass(it.icon), image = !iconClass && safeImage(it.icon);
-    if (iconClass) $icon.append($('<i>').addClass(iconClass.startsWith('fa-') ? 'fa ' + iconClass : iconClass));
-    else if (image) $icon.append($('<img alt="">').on('error', () => { if (it.type === 'container') $icon.html('<i class="icon-docker"></i>'); }).attr('src', image));
+    if (iconClass) $icon.append(glyph(iconClass));
+    else if (image) $icon.append($('<img alt="">').on('error', () => { if (it.type === 'container') $icon.empty().append(glyph('icon-docker')); }).attr('src', image));
     const $text = $('<span class="omni-text">').append($('<span class="omni-title">').text(it.title));
     const showActs = i === selected && acts.length > 1;
     if (showActs) $li.attr('title', it.subtitle || '');
